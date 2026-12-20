@@ -19,17 +19,14 @@ public sealed class AlignedRowPresenter : Grid
     public static readonly DependencyProperty SelectedChangeIndexProperty = DependencyProperty.Register(
         nameof(SelectedChangeIndex), typeof(int), typeof(AlignedRowPresenter), new PropertyMetadata(-1, OnSelectionChanged));
 
-    private static readonly Brush RemovedFill = Brush(255, 235, 237);
-    private static readonly Brush AddedFill = Brush(229, 246, 234);
-    private static readonly Brush RemovedDetail = Brush(249, 180, 185);
-    private static readonly Brush AddedDetail = Brush(166, 227, 184);
-    private static readonly Brush GapFill = Brush(242, 245, 249);
-    private static readonly Brush SelectedInk = Brush(29, 91, 193);
-    private static readonly Brush MutedInk = Brush(82, 100, 122);
+    public static readonly DependencyProperty AppearanceProperty = DependencyProperty.Register(nameof(Appearance),
+        typeof(PreviewAppearance), typeof(AlignedRowPresenter),
+        new PropertyMetadata(PreviewAppearance.Default, (target, _) => ((AlignedRowPresenter)target).Refresh()));
 
     private readonly Cell _left = new();
     private readonly Cell _right = new();
     private readonly Border _selection = new() { IsHitTestVisible = false, BorderThickness = new Thickness(1) };
+    private readonly Border _divider = new();
 
     public AlignedRowPresenter()
     {
@@ -40,9 +37,8 @@ public sealed class AlignedRowPresenter : Grid
         Children.Add(_left.Root);
         SetColumn(_right.Root, 2);
         Children.Add(_right.Root);
-        var divider = new Border { Background = GapFill };
-        SetColumn(divider, 1);
-        Children.Add(divider);
+        SetColumn(_divider, 1);
+        Children.Add(_divider);
         SetColumnSpan(_selection, 3);
         Children.Add(_selection);
         DataContextChanged += (_, _) => Refresh();
@@ -58,6 +54,12 @@ public sealed class AlignedRowPresenter : Grid
     {
         get => (int)GetValue(SelectedChangeIndexProperty);
         set => SetValue(SelectedChangeIndexProperty, value);
+    }
+
+    public PreviewAppearance Appearance
+    {
+        get => (PreviewAppearance)GetValue(AppearanceProperty);
+        set => SetValue(AppearanceProperty, value);
     }
 
     private static void OnDetailsChanged(DependencyObject target, DependencyPropertyChangedEventArgs args)
@@ -77,10 +79,13 @@ public sealed class AlignedRowPresenter : Grid
 
     private void Refresh()
     {
+        var appearance = Appearance;
+        MinHeight = Math.Max(20, 25 * appearance.Scale);
+        _divider.Background = appearance.Palette.Border;
         if (DataContext is not ReviewRow item)
         {
-            _left.Clear();
-            _right.Clear();
+            _left.Clear(appearance);
+            _right.Clear(appearance);
             UpdateSelection();
             return;
         }
@@ -88,9 +93,9 @@ public sealed class AlignedRowPresenter : Grid
         var row = item.Row;
         var alignment = item.Alignment;
         var changes = Details.GetValueOrDefault(row.ChangeIndex, []);
-        bool showEndings = EndingsDiffer(alignment, row);
-        DrawCell(_left, alignment.Left, row.LeftLine, row.Kind, changes, true, showEndings);
-        DrawCell(_right, alignment.Right, row.RightLine, row.Kind, changes, false, showEndings);
+        bool showEndings = appearance.ShowWhitespace || EndingsDiffer(alignment, row);
+        DrawCell(_left, alignment.Left, row.LeftLine, row.Kind, changes, true, showEndings, appearance);
+        DrawCell(_right, alignment.Right, row.RightLine, row.Kind, changes, false, showEndings, appearance);
         UpdateSelection();
     }
 
@@ -98,7 +103,7 @@ public sealed class AlignedRowPresenter : Grid
     {
         _selection.BorderBrush = DataContext is ReviewRow item && item.Row.ChangeIndex >= 0 &&
             item.Row.ChangeIndex == SelectedChangeIndex
-            ? SelectedInk : Brushes.Transparent;
+            ? Appearance.Palette.SelectedInk : Brushes.Transparent;
     }
 
     private static bool EndingsDiffer(LineAlignment alignment, AlignedRow row)
@@ -114,11 +119,20 @@ public sealed class AlignedRowPresenter : Grid
     }
 
     private static void DrawCell(Cell cell, TextLineIndex index, int lineNumber, AlignedRowKind kind,
-        ImmutableArray<TextChange> changes, bool left, bool showEnding)
+        ImmutableArray<TextChange> changes, bool left, bool showEnding, PreviewAppearance appearance)
     {
+        var palette = appearance.Palette;
+        cell.ApplyAppearance(appearance);
         cell.Number.Text = lineNumber < 0 ? "—" : (lineNumber + 1).ToString(CultureInfo.InvariantCulture);
         bool changed = kind is AlignedRowKind.Added or AlignedRowKind.Removed or AlignedRowKind.Replaced;
-        cell.Root.Background = lineNumber < 0 ? GapFill : changed ? left ? RemovedFill : AddedFill : Brushes.White;
+        cell.Root.Background = lineNumber < 0 ? palette.GapFill : changed ? left ? palette.RemovedFill : palette.AddedFill : palette.Surface;
+        cell.Marker.Foreground = kind switch
+        {
+            AlignedRowKind.Added => palette.AddedInk,
+            AlignedRowKind.Removed => palette.RemovedInk,
+            AlignedRowKind.Replaced => palette.ReplacedInk,
+            _ => palette.Muted
+        };
         cell.Marker.Text = kind switch
         {
             AlignedRowKind.Added => "+",
@@ -128,7 +142,7 @@ public sealed class AlignedRowPresenter : Grid
         };
         if (lineNumber < 0)
         {
-            cell.Text.SetContent(string.Empty, [], null);
+            cell.Text.SetContent(string.Empty, [], null, appearance);
             AutomationProperties.SetName(cell.Number, left ? "Left alignment gap" : "Right alignment gap");
             return;
         }
@@ -151,19 +165,9 @@ public sealed class AlignedRowPresenter : Grid
             highlights.Add(new TextRange(start - line.Start, end - start));
             position = end;
         }
-        string endingLabel = string.Empty;
-        if (showEnding)
-        {
-            var ending = line.Ending;
-            string label = index.Text.AsSpan(ending.Start, ending.Length) switch
-            {
-                "\r\n" => "CRLF", "\n" => "LF", "\r" => "CR", "\u0085" => "NEL",
-                "\u2028" => "LS", "\u2029" => "PS", _ => "EOF"
-            };
-            endingLabel = $"  [{label}]";
-        }
+        string endingLabel = showEnding ? $"  [{ComparisonReport.EndingLabel(index, line)}]" : string.Empty;
         cell.Text.SetContent(index.Text.Substring(line.Start, line.Content.Length), highlights,
-            left ? RemovedDetail : AddedDetail, endingLabel);
+            left ? palette.RemovedDetail : palette.AddedDetail, appearance, endingLabel);
         AutomationProperties.SetName(cell.Number, $"{(left ? "Left" : "Right")} line {lineNumber + 1}");
     }
 
@@ -182,23 +186,16 @@ public sealed class AlignedRowPresenter : Grid
         return a;
     }
 
-    private static Brush Brush(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
-    }
-
     private sealed class Cell
     {
         public Grid Root { get; } = new();
         public TextBlock Number { get; } = new()
         {
-            Foreground = MutedInk, TextAlignment = TextAlignment.Right, FontSize = 12, Margin = new Thickness(3, 3, 4, 0)
+            TextAlignment = TextAlignment.Right, Margin = new Thickness(3, 3, 4, 0)
         };
         public TextBlock Marker { get; } = new()
         {
-            Foreground = MutedInk, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 2, 0, 0)
+            TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 2, 0, 0)
         };
         public ReviewTextElement Text { get; } = new()
         {
@@ -217,12 +214,22 @@ public sealed class AlignedRowPresenter : Grid
             Root.Children.Add(Text);
         }
 
-        public void Clear()
+        public void ApplyAppearance(PreviewAppearance appearance)
         {
+            Number.Foreground = appearance.Palette.Muted;
+            Number.FontSize = appearance.NumberFontSize;
+            Marker.FontSize = appearance.FontSize;
+            Root.ColumnDefinitions[0].Width = new GridLength(Math.Max(36, 52 * appearance.Scale));
+            Root.ColumnDefinitions[1].Width = new GridLength(Math.Max(16, 18 * appearance.Scale));
+        }
+
+        public void Clear(PreviewAppearance appearance)
+        {
+            ApplyAppearance(appearance);
             Number.Text = string.Empty;
             Marker.Text = string.Empty;
-            Text.SetContent(string.Empty, [], null);
-            Root.Background = Brushes.White;
+            Text.SetContent(string.Empty, [], null, appearance);
+            Root.Background = appearance.Palette.Surface;
             AutomationProperties.SetName(Number, string.Empty);
         }
     }

@@ -12,9 +12,9 @@ internal sealed class ReviewTextElement : FrameworkElement
 {
     private static readonly Typeface Monospace = new(new FontFamily("Cascadia Mono, Consolas"),
         FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-    private static readonly Brush Ink = FrozenBrush(28, 44, 64);
-    private static readonly Brush Muted = FrozenBrush(82, 100, 122);
     private string _text = string.Empty;
+    private string _accessibleText = string.Empty;
+    private PreviewAppearance _appearance = PreviewAppearance.Default;
     private List<StyledSpan> _spans = [];
     private Brush? _highlight;
     private DrawingGroup? _drawing;
@@ -22,9 +22,14 @@ internal sealed class ReviewTextElement : FrameworkElement
     private double _formattedDpi;
     private Size _desired;
 
-    public void SetContent(string text, IReadOnlyList<TextRange> highlights, Brush? highlight, string endingLabel = "")
+    public void SetContent(string text, IReadOnlyList<TextRange> highlights, Brush? highlight,
+        PreviewAppearance appearance, string endingLabel = "")
     {
-        _text = text + endingLabel;
+        _appearance = appearance;
+        _accessibleText = text + endingLabel;
+        // Display substitutions have the same UTF-16 length as the original,
+        // so the comparison's highlight ranges still address the correct runs.
+        _text = (appearance.ShowWhitespace ? text.Replace(' ', '·').Replace('\t', '→').Replace('\u00A0', '⍽') : text) + endingLabel;
         _highlight = highlight;
         _spans = [];
         int position = 0;
@@ -49,7 +54,7 @@ internal sealed class ReviewTextElement : FrameworkElement
     protected override Size MeasureOverride(Size availableSize)
     {
         double width = double.IsFinite(availableSize.Width)
-            ? Math.Max(1, availableSize.Width) : Math.Clamp(_text.Length * 14.0, 1, 4096);
+            ? Math.Max(1, availableSize.Width) : Math.Clamp(_text.Length * _appearance.FontSize, 1, 4096);
         Format(width);
         return new Size(Math.Min(width, _desired.Width), _desired.Height);
     }
@@ -83,9 +88,11 @@ internal sealed class ReviewTextElement : FrameworkElement
             return;
         }
 
-        var normal = new RunProperties(Ink, null, 14) { PixelsPerDip = dpi };
-        var highlighted = new RunProperties(Ink, _highlight, 14) { PixelsPerDip = dpi };
-        var ending = new RunProperties(Muted, null, 11) { PixelsPerDip = dpi };
+        var palette = _appearance.Palette;
+        var normal = new RunProperties(palette.Ink, null, _appearance.FontSize) { PixelsPerDip = dpi };
+        var highlighted = new RunProperties(palette.IsHighContrast ? palette.SelectionInk : palette.Ink,
+            _highlight, _appearance.FontSize) { PixelsPerDip = dpi };
+        var ending = new RunProperties(palette.Muted, null, 11 * _appearance.Scale) { PixelsPerDip = dpi };
         var source = new ReviewTextSource(_text, _spans, normal, highlighted, ending) { PixelsPerDip = dpi };
         var firstParagraph = new ParagraphProperties(normal, true);
         var continuation = new ParagraphProperties(normal, false);
@@ -186,15 +193,9 @@ internal sealed class ReviewTextElement : FrameworkElement
 
     private sealed class ReviewTextPeer(ReviewTextElement owner) : FrameworkElementAutomationPeer(owner)
     {
-        protected override string GetNameCore() => owner._text;
+        protected override string GetNameCore() => owner._accessibleText;
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;
         protected override string GetClassNameCore() => "Review text";
     }
 
-    private static Brush FrozenBrush(byte red, byte green, byte blue)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
-        brush.Freeze();
-        return brush;
-    }
 }

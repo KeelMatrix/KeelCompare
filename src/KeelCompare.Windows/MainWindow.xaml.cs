@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = workspace;
         InitializeFiles(fileInteraction);
+        InitializeViewControls();
         AutomationProperties.SetName(LeftEditor.TextArea, "Left text editor");
         AutomationProperties.SetName(RightEditor.TextArea, "Right text editor");
 
@@ -114,7 +115,7 @@ public partial class MainWindow : Window
         }
         TryRevealInline();
         if (alignmentChanged && !_reviewMode && _displayedAlignment is not null && LinkScrollingCheck.IsChecked == true)
-            QueueScrollLink(RightEditor.IsKeyboardFocusWithin ? RightEditor : LeftEditor);
+            QueueScrollLink(ActiveEditor);
 
         AnnounceChange(ComparisonStatusText, _workspace.StatusText, ref _lastStatus);
         AnnounceChange(NavigationStatusText, _workspace.NavigationText, ref _lastNavigation);
@@ -296,7 +297,7 @@ public partial class MainWindow : Window
     private void OnLinkScrollingChanged(object sender, RoutedEventArgs e)
     {
         if (LinkScrollingCheck.IsChecked == true)
-            QueueScrollLink(RightEditor.IsKeyboardFocusWithin ? RightEditor : LeftEditor);
+            QueueScrollLink(ActiveEditor);
     }
 
     private void QueueScrollLink(ComparisonEditor source)
@@ -371,7 +372,8 @@ public partial class MainWindow : Window
 
         if (review)
         {
-            var source = RightEditor.IsKeyboardFocusWithin ? RightEditor : LeftEditor;
+            CloseFind(false);
+            var source = ActiveEditor;
             if (_workspace.Alignment is { } alignment && source.TryGetTopPosition(out int offset, out _))
                 _reviewAnchorRow = alignment.RowAtOffset(source == LeftEditor ? ComparisonSide.Left : ComparisonSide.Right, offset);
         }
@@ -403,7 +405,7 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {
-                if (_closed || _reviewMode)
+                if (_closed || _reviewMode || IsFindOpen)
                     return;
                 if (_workspace.SelectedChange is { } change)
                     RevealPair(change.Left.Text.Start, change.Right.Text.Start);
@@ -416,7 +418,7 @@ public partial class MainWindow : Window
                         RightEditor.ScrollToTopPosition(alignment.OffsetAtRow(ComparisonSide.Right, row));
                     });
                 }
-                LeftEditor.TextArea.Focus();
+                ActiveEditor.TextArea.Focus();
             }));
         }
         QueueVisibleDetails();
@@ -447,7 +449,7 @@ public partial class MainWindow : Window
             _files.Cancel();
             return true;
         }
-        if (HandleFileShortcut(key, modifiers))
+        if (HandleFileShortcut(key, modifiers) || HandleViewShortcut(key, modifiers))
             return true;
         if (key == Key.F7 && modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
@@ -492,6 +494,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _closed = true;
+        SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         _files.Changed -= OnFileStateChanged;
         _workspace.PropertyChanged -= OnWorkspaceChanged;
         LeftEditor.TextChanged -= OnTextChanged;

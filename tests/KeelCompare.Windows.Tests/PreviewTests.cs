@@ -15,6 +15,284 @@ namespace KeelCompare.Windows.Tests;
 public class PreviewTests
 {
     [Fact]
+    public Task UnicodeLineNumbersMatchOriginalPhysicalLinesAndSurviveEdits() => RunStaAsync(async () =>
+    {
+        var window = new MainWindow(new WorkspaceViewModel(new TextComparer()), new TestFileInteraction());
+        try
+        {
+            var editor = window.LeftEditor;
+            const string original = "a\u0085b\u2028c\u2029d\u2028\u2028e\u0085\r\nf\u2029";
+            editor.Text = original;
+            await LayoutAsync(window);
+            AssertPhysicalNumbers(editor, [0, 2, 4, 6, 8, 9, 11, 13, 15]);
+            editor.CaretOffset = 10;
+            Assert.Equal(6, editor.CaretLineNumber);
+            editor.CaretOffset = 15;
+            Assert.Equal(9, editor.CaretLineNumber);
+
+            editor.Document.Replace(1, 3, "\nX\u0085");
+            await LayoutAsync(window);
+            AssertPhysicalNumbers(editor, PhysicalStarts(editor.Text));
+            editor.Undo();
+            await LayoutAsync(window);
+            Assert.Equal(original, editor.Text);
+            AssertPhysicalNumbers(editor, PhysicalStarts(original));
+
+            Toggle(window.WhitespaceMenu);
+            await LayoutAsync(window);
+            AssertPhysicalNumbers(editor, PhysicalStarts(original));
+            Assert.Equal(original, editor.Text);
+
+            editor.Text = new string('x', 170) + "\u0085\u2029Z\n";
+            Toggle(window.WordWrapMenu);
+            await LayoutAsync(window);
+            AssertPhysicalNumbers(editor, PhysicalStarts(editor.Text));
+            Assert.True(editor.TextArea.TextView.VisualLines[0].TextLines.Count > 4);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task UnicodeLineIndexTracksRandomEditsUndoAndDocumentReplacement() => RunStaAsync(() =>
+    {
+        var editor = new ComparisonEditor();
+        var random = new Random(491);
+        string[] inserts = ["\u0085", "\r\n", "\u2028", "\u2029", "🙂", "abc", "\r", "\n", ""];
+        for (int i = 0; i < 200; i++)
+        {
+            int offset = random.Next(editor.Document.TextLength + 1);
+            int length = random.Next(Math.Min(editor.Document.TextLength - offset, 6) + 1);
+            editor.Document.Replace(offset, length, inserts[random.Next(inserts.Length)]);
+            Check();
+            if (i % 7 == 0 && editor.CanUndo)
+            {
+                editor.Undo();
+                Check();
+                editor.Redo();
+                Check();
+            }
+        }
+        var oldDocument = editor.Document;
+        editor.Document = new ICSharpCode.AvalonEdit.Document.TextDocument("x\u2028y\n");
+        Check();
+        oldDocument.Insert(0, "\u0085");
+        Check();
+        return Task.CompletedTask;
+
+        void Check()
+        {
+            int[] starts = PhysicalStarts(editor.Text);
+            Assert.Equal(starts.Length, editor.PhysicalLineCount);
+            for (int offset = 0; offset <= editor.Document.TextLength; offset++)
+            {
+                editor.CaretOffset = offset;
+                Assert.Equal(starts.Count(start => start <= offset), editor.CaretLineNumber);
+            }
+        }
+    });
+
+    [Fact]
+    public Task FindNavigatesEitherPaneWithoutChangingTheComparison() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            window.LeftEditor.Text = "😀One one ONE";
+            window.RightEditor.Text = "two one one";
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            var result = workspace.Result;
+            Assert.True(window.HandleShortcut(Key.F, ModifierKeys.Control));
+            window.FindTextBox.Text = "one";
+            Assert.Equal(2, window.LeftEditor.SelectionStart);
+            Assert.Equal("One", window.LeftEditor.SelectedText);
+            Assert.True(window.HandleShortcut(Key.F3, ModifierKeys.None));
+            Assert.Equal(6, window.LeftEditor.SelectionStart);
+            Assert.True(window.HandleShortcut(Key.F3, ModifierKeys.None));
+            Assert.Equal(10, window.LeftEditor.SelectionStart);
+            Assert.True(window.HandleShortcut(Key.F3, ModifierKeys.None));
+            Assert.Equal(2, window.LeftEditor.SelectionStart);
+            Assert.Equal("Match (wrapped)", window.FindStatus.Text);
+            Assert.True(window.HandleShortcut(Key.F3, ModifierKeys.Shift));
+            Assert.Equal(10, window.LeftEditor.SelectionStart);
+
+            window.FindCaseCheck.IsChecked = true;
+            window.FindCaseCheck.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(6, window.LeftEditor.SelectionStart);
+            window.FindSideCombo.SelectedIndex = 1;
+            Assert.Equal(4, window.RightEditor.SelectionStart);
+            window.FindTextBox.Text = "missing";
+            Assert.Equal("No matches", window.FindStatus.Text);
+            Assert.Equal(0, window.RightEditor.SelectionLength);
+            Assert.True(window.HandleShortcut(Key.Escape, ModifierKeys.None));
+            Assert.Equal(Visibility.Collapsed, window.FindBar.Visibility);
+            Assert.Same(result, workspace.Result);
+
+            window.SetAlignedView(true);
+            window.FindTextBox.Text = "one";
+            Assert.True(window.HandleShortcut(Key.F, ModifierKeys.Control));
+            await LayoutAsync(window, 864, 480);
+            Assert.Equal(Visibility.Visible, window.EditorSurface.Visibility);
+            Assert.Equal(Visibility.Visible, window.FindBar.Visibility);
+            Assert.Equal("one", window.RightEditor.SelectedText);
+            AssertFits(window, window.FindTextBox);
+            AssertFits(window, window.CloseFindButton);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task ThemeZoomWrapAndWhitespaceApplyToEditorsAndAlignedReview() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            string left = "old word\t\r\n" + new string('x', 190) + "\u0085end";
+            string right = "new word\t\n" + new string('x', 190) + "\u0085end";
+            window.LeftEditor.Text = left;
+            window.RightEditor.Text = right;
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            var result = workspace.Result;
+            Toggle(window.WhitespaceMenu);
+            Toggle(window.WordWrapMenu);
+            Toggle(window.DarkModeMenu);
+            Assert.True(window.HandleShortcut(Key.OemPlus, ModifierKeys.Control));
+            await LayoutAsync(window);
+
+            foreach (var editor in new[] { window.LeftEditor, window.RightEditor })
+            {
+                Assert.True(editor.WordWrap);
+                Assert.True(editor.Options.ShowSpaces && editor.Options.ShowTabs && editor.Options.ShowEndOfLine);
+                Assert.Equal(15.4, editor.FontSize, 3);
+                Assert.Same(PreviewPalette.Dark.Ink, editor.Foreground);
+                Assert.Same(PreviewPalette.Dark.Surface, editor.Background);
+            }
+            Assert.Equal("110%", window.ZoomLevelButton.Content);
+            Assert.True(ContainsColor(Render(window), 70, 43, 51));
+            SavePreviewIfRequested(Render(window), "KEELCOMPARE_QA_DARK_PATH");
+            Assert.True(window.HandleShortcut(Key.F, ModifierKeys.Control));
+            window.FindTextBox.Text = "word";
+            await LayoutAsync(window, 864, 480);
+            AssertFits(window, window.CloseFindButton);
+            SavePreviewIfRequested(Render(window, 864, 480), "KEELCOMPARE_QA_DARK_FIND_PATH");
+            Assert.True(window.HandleShortcut(Key.Escape, ModifierKeys.None));
+            window.SetAlignedView(true);
+            await LayoutAsync(window);
+            Assert.Equal(110, window.ReviewList.Appearance.ZoomPercent);
+            Assert.True(window.ReviewList.Appearance.ShowWhitespace);
+            Assert.Same(PreviewPalette.Dark, window.ReviewList.Appearance.Palette);
+            Assert.True(ContainsColor(Render(window), 70, 43, 51));
+            SavePreviewIfRequested(Render(window), "KEELCOMPARE_QA_DARK_REVIEW_PATH");
+
+            Assert.True(window.HandleShortcut(Key.D0, ModifierKeys.Control));
+            Toggle(window.DarkModeMenu);
+            Toggle(window.WordWrapMenu);
+            Toggle(window.WhitespaceMenu);
+            await LayoutAsync(window);
+            Assert.Equal(14, window.LeftEditor.FontSize);
+            Assert.False(window.RightEditor.WordWrap);
+            Assert.False(window.RightEditor.Options.ShowSpaces);
+            Assert.Same(PreviewPalette.Light, window.ReviewList.Appearance.Palette);
+            Assert.Equal(left, window.LeftEditor.Text);
+            Assert.Equal(right, window.RightEditor.Text);
+            Assert.Same(result, workspace.Result);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task HighContrastCustomRenderersUseSystemColorsAndKeepChangeMarkers() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            window.LeftEditor.Text = "old\u2028same";
+            window.RightEditor.Text = "new\u2028same";
+            await workspace.PendingComparison;
+            var palette = PreviewPalette.HighContrast();
+            var appearance = new PreviewAppearance(palette, 150, true, true);
+            palette.Apply(window.Resources);
+            window.LeftEditor.ApplyAppearance(appearance);
+            window.RightEditor.ApplyAppearance(appearance);
+            window.ReviewList.Appearance = appearance;
+            await LayoutAsync(window);
+            Assert.Equal(SystemColors.WindowColor, ((SolidColorBrush)window.LeftEditor.Background).Color);
+            Assert.Equal(SystemColors.WindowTextColor, ((SolidColorBrush)window.LeftEditor.Foreground).Color);
+            Assert.Equal(SystemColors.HighlightTextColor, ((SolidColorBrush)window.LeftEditor.TextArea.SelectionForeground).Color);
+            Assert.True(window.LeftEditor.SelectMarkerAt(5));
+            Assert.Equal(0, workspace.SelectedChangeIndex);
+            _ = Render(window);
+            window.SetAlignedView(true);
+            await LayoutAsync(window);
+            _ = Render(window);
+            Assert.Equal(150, window.ReviewList.Appearance.ZoomPercent);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task UnicodeChangesHaveDistinctMarkersAndLinkedScrollPositions() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            string prefix = "a\u0085old\u0085b\u0085old\u0085";
+            string suffix = string.Join('\u2028', Enumerable.Range(0, 100).Select(i => $"line {i}"));
+            window.LeftEditor.Text = prefix + suffix;
+            window.RightEditor.Text = "a\u0085new\u0085b\u0085new\u0085" + suffix;
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            var editor = window.LeftEditor;
+            var second = editor.VisibleLineNumbers().Single(line => line.Number == 2);
+            var fourth = editor.VisibleLineNumbers().Single(line => line.Number == 4);
+            Assert.True(editor.SelectMarkerAt(second.Top + second.Height / 2));
+            Assert.Equal(0, workspace.SelectedChangeIndex);
+            Assert.True(editor.SelectMarkerAt(fourth.Top + fourth.Height / 2));
+            Assert.Equal(1, workspace.SelectedChangeIndex);
+            await LayoutAsync(window);
+
+            int target = TextLineIndex.Create(editor.Text).Lines[42].Start;
+            editor.ScrollToTopPosition(target);
+            await LayoutAsync(window);
+            Assert.True(editor.TryGetTopPosition(out int actual, out _));
+            Assert.Equal(target, actual);
+            Assert.True(window.RightEditor.TryGetTopPosition(out int right, out _));
+            Assert.Equal(target, right);
+            Assert.Contains(editor.VisibleLineNumbers(), line => line.Number == 43);
+        }
+        finally { window.Close(); }
+    });
+
+    private static void AssertPhysicalNumbers(ComparisonEditor editor, int[] starts)
+    {
+        var numbers = editor.VisibleLineNumbers().ToArray();
+        Assert.Equal(starts.Length, editor.PhysicalLineCount);
+        Assert.Equal(starts, numbers.Select(line => line.Offset));
+        Assert.Equal(Enumerable.Range(1, starts.Length), numbers.Select(line => line.Number));
+        Assert.All(numbers.Zip(numbers.Skip(1)), pair => Assert.True(pair.First.Top < pair.Second.Top));
+    }
+
+    private static int[] PhysicalStarts(string text)
+    {
+        var starts = TextLineIndex.Create(text).Lines.Select(line => line.Start).ToList();
+        if (text.Length == 0 || text[^1] is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029')
+            starts.Add(text.Length);
+        return starts.ToArray();
+    }
+
+    private static void Toggle(MenuItem item)
+    {
+        Assert.True(item.IsEnabled);
+        item.IsChecked = !item.IsChecked;
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+    }
+
+    [Fact]
     public Task OpenDropAndSaveUpdateEditorsWithoutReplayingOldUndoHistory() => RunStaAsync(async () =>
     {
         string directory = Path.Combine(Path.GetTempPath(), $"KeelComparePreview-{Guid.NewGuid():N}");
@@ -109,7 +387,8 @@ public class PreviewTests
         try
         {
             await LayoutAsync(window);
-            Assert.True(window.LeftEditor.ShowLineNumbers);
+            Assert.Equal(1, window.LeftEditor.PhysicalLineCount);
+            Assert.Equal(1, Assert.Single(window.LeftEditor.VisibleLineNumbers()).Number);
             Assert.Empty(window.LeftEditor.Text);
             Assert.Empty(window.RightEditor.Text);
 

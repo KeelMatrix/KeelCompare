@@ -3,22 +3,19 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:KeelCompare.Windows"
         Title="KeelCompare" Width="1200" Height="800" MinWidth="880" MinHeight="600"
-        WindowStartupLocation="CenterScreen" Background="#F3F5F8"
-        FontFamily="Segoe UI" FontSize="13" Foreground="#1C2C40"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource PageBackground}"
+        FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource MainInk}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         PreviewKeyDown="OnWindowKeyDown" AllowDrop="True"
         PreviewDragOver="OnFileDragOver" PreviewDrop="OnFileDrop">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <SolidColorBrush x:Key="PanelBorder" Color="#D4DDE8" />
-        <SolidColorBrush x:Key="MutedInk" Color="#52647A" />
-        <SolidColorBrush x:Key="Accent" Color="#245AB5" />
 
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#C5D0DE" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="#1C2C40" />
+            <Setter Property="Foreground" Value="{DynamicResource MainInk}" />
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="MinHeight" Value="33" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -35,14 +32,14 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#245AB5" />
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.90" />
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.75" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#154B9C" />
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource MainInk}" />
+                                <Setter TargetName="ButtonBorder" Property="BorderThickness" Value="2" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45" />
@@ -54,9 +51,9 @@
         </Style>
 
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource Accent}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource ActionFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActionFill}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionInk}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
@@ -69,16 +66,16 @@
 
         <Style TargetType="CheckBox">
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="#1C2C40" />
+            <Setter Property="Foreground" Value="{DynamicResource MainInk}" />
             <Setter Property="Margin" Value="0,0,17,0" />
             <Setter Property="Padding" Value="5,1,0,0" />
         </Style>
 
         <Style x:Key="EditorStyle" TargetType="local:ComparisonEditor">
-            <Setter Property="ShowLineNumbers" Value="True" />
-            <Setter Property="LineNumbersForeground" Value="#64758B" />
-            <Setter Property="Background" Value="White" />
-            <Setter Property="Foreground" Value="#1C2C40" />
+            <Setter Property="ShowLineNumbers" Value="False" />
+            <Setter Property="LineNumbersForeground" Value="{DynamicResource MutedInk}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MainInk}" />
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="Padding" Value="3,8,6,4" />
@@ -91,10 +88,13 @@
     <DockPanel Margin="14">
         <Menu x:Name="TopMenu" DockPanel.Dock="Top" Margin="0,0,0,10">
             <MenuItem Header="_File">
+                <MenuItem Header="_Open in active pane…" InputGestureText="Ctrl+O" Click="OnOpenActive" />
                 <MenuItem Header="Open _left…" Click="OnOpenLeft" />
                 <MenuItem Header="Open _right…" Click="OnOpenRight" />
                 <MenuItem Header="Open _pair…" InputGestureText="Ctrl+Shift+O" Click="OnOpenPair" />
                 <Separator />
+                <MenuItem Header="_Save active pane" InputGestureText="Ctrl+S" Click="OnSaveActive" />
+                <MenuItem Header="Save active pane _as…" InputGestureText="Ctrl+Shift+S" Click="OnSaveActiveAs" />
                 <MenuItem Header="Save left" Click="OnSaveLeft" />
                 <MenuItem Header="Save right" Click="OnSaveRight" />
                 <MenuItem Header="Save left as…" Click="OnSaveLeftAs" />
@@ -104,15 +104,34 @@
                 <MenuItem Header="Export HTML report…" Click="OnExportHtml" />
                 <MenuItem Header="Export text report…" Click="OnExportText" />
             </MenuItem>
+            <MenuItem Header="_Edit">
+                <MenuItem Header="_Find in active pane" InputGestureText="Ctrl+F" Click="OnFind" />
+                <MenuItem Header="Find in _left pane" Click="OnFindLeft" />
+                <MenuItem Header="Find in _right pane" Click="OnFindRight" />
+                <MenuItem Header="Find _next" InputGestureText="F3" Click="OnFindNext" />
+                <MenuItem Header="Find _previous" InputGestureText="Shift+F3" Click="OnFindPrevious" />
+            </MenuItem>
+            <MenuItem Header="_View">
+                <MenuItem x:Name="WordWrapMenu" Header="_Word wrap in editors" IsCheckable="True" Click="OnWordWrap" />
+                <MenuItem x:Name="WhitespaceMenu" Header="Visible white_space" IsCheckable="True" Click="OnWhitespace" />
+                <Separator />
+                <MenuItem Header="Zoom _in" InputGestureText="Ctrl++" Click="OnZoomIn" />
+                <MenuItem Header="Zoom _out" InputGestureText="Ctrl+-" Click="OnZoomOut" />
+                <MenuItem Header="Reset _zoom" InputGestureText="Ctrl+0" Click="OnZoomReset" />
+                <Separator />
+                <MenuItem x:Name="DarkModeMenu" Header="_Dark mode" IsCheckable="True" Click="OnDarkMode" />
+            </MenuItem>
         </Menu>
         <DockPanel x:Name="FileStatusBar" DockPanel.Dock="Bottom" Margin="2,7,2,0" Visibility="Collapsed">
             <Button x:Name="CancelFileButton" DockPanel.Dock="Right" Content="Cancel file operation" Click="OnCancelFile"
                     Style="{StaticResource CompactButton}" Visibility="Collapsed" />
-            <TextBlock x:Name="FileStatusText" Foreground="{StaticResource MutedInk}" FontSize="12"
-                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="FileStatusText" Foreground="{DynamicResource MutedInk}" FontSize="12"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite" />
         </DockPanel>
         <Grid x:Name="WorkspaceRoot">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -143,8 +162,8 @@
             </StackPanel>
         </DockPanel>
 
-        <Border Grid.Row="1" Background="White" CornerRadius="6" BorderThickness="1"
-                BorderBrush="{StaticResource PanelBorder}" Padding="12,8" Margin="0,0,0,10">
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="6" BorderThickness="1"
+                BorderBrush="{DynamicResource PanelBorder}" Padding="12,8" Margin="0,0,0,10">
             <WrapPanel VerticalAlignment="Center">
                 <TextBlock Text="Ignore" FontWeight="SemiBold" Margin="0,0,16,0" VerticalAlignment="Center" />
                 <CheckBox x:Name="IgnoreCaseCheck" Content="Case" IsChecked="{Binding IgnoreCase}" AutomationProperties.Name="Ignore case" />
@@ -163,35 +182,35 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                         Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="{Binding Counts.Added, StringFormat='+ {0:N0} added'}"
-                           Foreground="#1F703C" FontWeight="SemiBold" Margin="0,0,18,0"
+                           Foreground="{DynamicResource AddedInk}" FontWeight="SemiBold" Margin="0,0,18,0"
                            ToolTip="Added blocks, each may contain multiple lines" />
                 <TextBlock Text="{Binding Counts.Removed, StringFormat='− {0:N0} removed'}"
-                           Foreground="#A72A36" FontWeight="SemiBold" Margin="0,0,18,0"
+                           Foreground="{DynamicResource RemovedInk}" FontWeight="SemiBold" Margin="0,0,18,0"
                            ToolTip="Removed blocks, each may contain multiple lines" />
                 <TextBlock Text="{Binding Counts.Replaced, StringFormat='~ {0:N0} replaced'}"
-                           Foreground="#935D13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource ReplacedInk}" FontWeight="SemiBold"
                            ToolTip="Replaced blocks, each may contain multiple lines" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center">
                     <Ellipse.Style>
                         <Style TargetType="Ellipse">
-                            <Setter Property="Fill" Value="#7D8EA4" />
+                            <Setter Property="Fill" Value="{DynamicResource NeutralInk}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                    <Setter Property="Fill" Value="#245AB5" />
+                                    <Setter Property="Fill" Value="{DynamicResource Accent}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Result.Status}" Value="Identical">
-                                    <Setter Property="Fill" Value="#23844F" />
+                                    <Setter Property="Fill" Value="{DynamicResource AddedInk}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Result.Status}" Value="EqualWithFilters">
-                                    <Setter Property="Fill" Value="#23844F" />
+                                    <Setter Property="Fill" Value="{DynamicResource AddedInk}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Result.Status}" Value="Different">
-                                    <Setter Property="Fill" Value="#935D13" />
+                                    <Setter Property="Fill" Value="{DynamicResource ReplacedInk}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Activity}" Value="Failed">
-                                    <Setter Property="Fill" Value="#A72A36" />
+                                    <Setter Property="Fill" Value="{DynamicResource RemovedInk}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -226,21 +245,50 @@
             </StackPanel>
         </DockPanel>
 
-        <Grid x:Name="EditorSurface" Grid.Row="4">
+        <Border x:Name="FindBar" Grid.Row="4" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="6" Padding="9,5" Margin="0,0,0,8"
+                AutomationProperties.Name="Find text">
+            <DockPanel LastChildFill="True">
+                <Button x:Name="CloseFindButton" Content="Close" DockPanel.Dock="Right" Click="OnCloseFind"
+                        Style="{StaticResource CompactButton}" ToolTip="Close find (Esc)" AutomationProperties.Name="Close find" />
+                <TextBlock x:Name="FindStatus" DockPanel.Dock="Right" Width="124" TextWrapping="Wrap" Foreground="{DynamicResource MutedInk}"
+                           VerticalAlignment="Center" Margin="9,0,0,0" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Label Content="_Find" Target="{Binding ElementName=FindTextBox}" VerticalAlignment="Center" Padding="0,0,6,0" />
+                    <ComboBox x:Name="FindSideCombo" Width="74" AutomationProperties.Name="Search pane"
+                              SelectionChanged="OnFindSideChanged" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <ComboBoxItem Content="Left" />
+                        <ComboBoxItem Content="Right" />
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="FindCaseCheck" Content="Match case" Margin="8,0,0,0" Click="OnFindQueryChanged" />
+                    <Button Content="Previous" Style="{StaticResource CompactButton}" Click="OnFindPrevious"
+                            AutomationProperties.Name="Previous search match" ToolTip="Previous match (Shift+F3)" />
+                    <Button Content="Next" Style="{StaticResource CompactButton}" Click="OnFindNext"
+                            AutomationProperties.Name="Next search match" ToolTip="Next match (F3)" />
+                </StackPanel>
+                <TextBox x:Name="FindTextBox" VerticalAlignment="Center" MinWidth="70" Margin="0,0,2,0"
+                         AutomationProperties.Name="Text to find" ToolTip="Find literal text in the selected pane"
+                         TextChanged="OnFindQueryChanged" />
+            </DockPanel>
+        </Border>
+
+        <Grid x:Name="EditorSurface" Grid.Row="5">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="330" />
                 <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="*" MinWidth="330" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="White" CornerRadius="6" BorderThickness="1"
-                    BorderBrush="{StaticResource PanelBorder}" ClipToBounds="True">
+            <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="6" BorderThickness="1"
+                    BorderBrush="{DynamicResource PanelBorder}" ClipToBounds="True">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border Background="#FAFBFD" BorderBrush="{StaticResource PanelBorder}"
+                    <Border Background="{DynamicResource HeaderBrush}" BorderBrush="{DynamicResource PanelBorder}"
                             BorderThickness="0,0,0,1" Padding="10,7">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,5">
@@ -254,7 +302,7 @@
                                     <TextBlock Text="{Binding LeftDocument.DisplayName, StringFormat='Left · {0}'}"
                                                FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding LeftDocument.Path}" />
-                                    <TextBlock Text="{Binding LeftDocument.Description}" Foreground="{StaticResource MutedInk}" FontSize="11" />
+                                    <TextBlock Text="{Binding LeftDocument.Description}" Foreground="{DynamicResource MutedInk}" FontSize="11" />
                                 </StackPanel>
                             </DockPanel>
                         <DockPanel>
@@ -271,14 +319,17 @@
                                 <Button x:Name="ClearLeftButton" Content="Clear" Style="{StaticResource CompactButton}"
                                         Click="OnClearLeft" IsEnabled="{Binding CanClearLeft}" AutomationProperties.Name="Clear left text" />
                             </StackPanel>
-                            <TextBlock Text="Text" Foreground="{StaticResource MutedInk}" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CaretLineNumber, ElementName=LeftEditor, StringFormat='Line {0}'}"
+                                       Foreground="{DynamicResource MutedInk}" FontSize="12" VerticalAlignment="Center"
+                                       ToolTip="Current physical line in left text" />
                         </DockPanel>
                         </StackPanel>
                     </Border>
                     <Grid Grid.Row="1">
                         <local:ComparisonEditor x:Name="LeftEditor" Style="{StaticResource EditorStyle}"
                                                 AutomationProperties.Name="Left text editor" />
-                        <TextBlock Text="Open, drop, paste or type text" Foreground="#64758B" Margin="76,11,0,0"
+                        <TextBlock Text="Open, drop, paste or type text" Foreground="{DynamicResource MutedInk}"
+                                   Margin="{Binding EmptyPromptMargin, ElementName=LeftEditor}"
                                    VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -301,20 +352,20 @@
                 <GridSplitter.Template>
                     <ControlTemplate TargetType="GridSplitter">
                         <Grid Background="Transparent">
-                            <Border Width="3" Height="34" CornerRadius="1" Background="#C1CCDA" />
+                            <Border Width="3" Height="34" CornerRadius="1" Background="{DynamicResource SplitterBrush}" />
                         </Grid>
                     </ControlTemplate>
                 </GridSplitter.Template>
             </GridSplitter>
 
-            <Border Grid.Column="2" Background="White" CornerRadius="6" BorderThickness="1"
-                    BorderBrush="{StaticResource PanelBorder}" ClipToBounds="True">
+            <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="6" BorderThickness="1"
+                    BorderBrush="{DynamicResource PanelBorder}" ClipToBounds="True">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border Background="#FAFBFD" BorderBrush="{StaticResource PanelBorder}"
+                    <Border Background="{DynamicResource HeaderBrush}" BorderBrush="{DynamicResource PanelBorder}"
                             BorderThickness="0,0,0,1" Padding="10,7">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,5">
@@ -328,7 +379,7 @@
                                     <TextBlock Text="{Binding RightDocument.DisplayName, StringFormat='Right · {0}'}"
                                                FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding RightDocument.Path}" />
-                                    <TextBlock Text="{Binding RightDocument.Description}" Foreground="{StaticResource MutedInk}" FontSize="11" />
+                                    <TextBlock Text="{Binding RightDocument.Description}" Foreground="{DynamicResource MutedInk}" FontSize="11" />
                                 </StackPanel>
                             </DockPanel>
                         <DockPanel>
@@ -345,14 +396,17 @@
                                 <Button x:Name="ClearRightButton" Content="Clear" Style="{StaticResource CompactButton}"
                                         Click="OnClearRight" IsEnabled="{Binding CanClearRight}" AutomationProperties.Name="Clear right text" />
                             </StackPanel>
-                            <TextBlock Text="Text" Foreground="{StaticResource MutedInk}" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CaretLineNumber, ElementName=RightEditor, StringFormat='Line {0}'}"
+                                       Foreground="{DynamicResource MutedInk}" FontSize="12" VerticalAlignment="Center"
+                                       ToolTip="Current physical line in right text" />
                         </DockPanel>
                         </StackPanel>
                     </Border>
                     <Grid Grid.Row="1">
                         <local:ComparisonEditor x:Name="RightEditor" Style="{StaticResource EditorStyle}"
                                                 AutomationProperties.Name="Right text editor" />
-                        <TextBlock Text="Open, drop, paste or type text" Foreground="#64758B" Margin="76,11,0,0"
+                        <TextBlock Text="Open, drop, paste or type text" Foreground="{DynamicResource MutedInk}"
+                                   Margin="{Binding EmptyPromptMargin, ElementName=RightEditor}"
                                    VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -370,19 +424,19 @@
             </Border>
         </Grid>
 
-        <Border x:Name="ReviewSurface" Grid.Row="4" Visibility="Collapsed" Background="White" CornerRadius="6"
-                BorderThickness="1" BorderBrush="{StaticResource PanelBorder}" ClipToBounds="True">
+        <Border x:Name="ReviewSurface" Grid.Row="5" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}" CornerRadius="6"
+                BorderThickness="1" BorderBrush="{DynamicResource PanelBorder}" ClipToBounds="True">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Grid Background="#FAFBFD">
+                <Grid Background="{DynamicResource HeaderBrush}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,1" Padding="11,9">
+                    <Border BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,1" Padding="11,9">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button x:Name="ReviewUndoLeftButton" Content="Undo" Style="{StaticResource CompactButton}" Command="Undo"
@@ -393,11 +447,11 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding LeftDocument.DisplayName, StringFormat='Left · {0}'}" FontSize="14"
                                            FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding LeftDocument.Path}" />
-                                <TextBlock Text="{Binding LeftDocument.Description}" Foreground="{StaticResource MutedInk}" FontSize="11" />
+                                <TextBlock Text="{Binding LeftDocument.Description}" Foreground="{DynamicResource MutedInk}" FontSize="11" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
-                    <Border Grid.Column="1" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1" Padding="11,9">
+                    <Border Grid.Column="1" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1" Padding="11,9">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button x:Name="ReviewUndoRightButton" Content="Undo" Style="{StaticResource CompactButton}" Command="Undo"
@@ -408,13 +462,13 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding RightDocument.DisplayName, StringFormat='Right · {0}'}" FontSize="14"
                                            FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding RightDocument.Path}" />
-                                <TextBlock Text="{Binding RightDocument.Description}" Foreground="{StaticResource MutedInk}" FontSize="11" />
+                                <TextBlock Text="{Binding RightDocument.Description}" Foreground="{DynamicResource MutedInk}" FontSize="11" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
                 </Grid>
                 <local:AlignedReview x:Name="ReviewList" Grid.Row="1" BorderThickness="0"
-                    Background="White" HorizontalContentAlignment="Stretch"
+                    Background="{DynamicResource SurfaceBrush}" HorizontalContentAlignment="Stretch"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
                     ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
                     VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
@@ -431,7 +485,7 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                                <Setter TargetName="RowBorder" Property="BorderBrush" Value="#245AB5" />
+                                                <Setter TargetName="RowBorder" Property="BorderBrush" Value="{DynamicResource Accent}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -442,13 +496,14 @@
                     <local:AlignedReview.ItemTemplate>
                         <DataTemplate>
                             <local:AlignedRowPresenter
+                                Appearance="{Binding Appearance, RelativeSource={RelativeSource AncestorType={x:Type local:AlignedReview}}}"
                                 Details="{Binding Details, RelativeSource={RelativeSource AncestorType={x:Type local:AlignedReview}}}"
                                 SelectedChangeIndex="{Binding SelectedChangeIndex, RelativeSource={RelativeSource AncestorType={x:Type local:AlignedReview}}}" />
                         </DataTemplate>
                     </local:AlignedReview.ItemTemplate>
                 </local:AlignedReview>
                 <TextBlock Grid.Row="1" Text="{Binding ReviewStatusText}" Margin="24" VerticalAlignment="Center"
-                           HorizontalAlignment="Center" Foreground="{StaticResource MutedInk}" IsHitTestVisible="False">
+                           HorizontalAlignment="Center" Foreground="{DynamicResource MutedInk}" IsHitTestVisible="False">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -463,11 +518,19 @@
             </Grid>
         </Border>
 
-        <DockPanel Grid.Row="5" Margin="2,10,2,0" LastChildFill="True">
-            <TextBlock DockPanel.Dock="Right" Text="F6 switch focus   ·   F7 next   ·   Shift+F7 previous"
-                       ToolTip="F6 cycles toolbar and editors. Shift+F6 reverses direction."
-                       FontSize="12" Foreground="{StaticResource MutedInk}" VerticalAlignment="Center" Margin="12,0,0,0" />
-            <TextBlock Text="{Binding DetailText}" FontSize="12" Foreground="{StaticResource MutedInk}"
+        <DockPanel Grid.Row="6" Margin="2,10,2,0" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                <Button x:Name="ZoomOutButton" Content="−" Click="OnZoomOut" Style="{StaticResource CompactButton}"
+                        AutomationProperties.Name="Zoom out" ToolTip="Zoom out (Ctrl+-)" />
+                <Button x:Name="ZoomLevelButton" Content="100%" Click="OnZoomReset" Style="{StaticResource CompactButton}"
+                        AutomationProperties.Name="Reset zoom" ToolTip="Reset text zoom (Ctrl+0)" />
+                <Button x:Name="ZoomInButton" Content="+" Click="OnZoomIn" Style="{StaticResource CompactButton}"
+                        AutomationProperties.Name="Zoom in" ToolTip="Zoom in (Ctrl++)" />
+            </StackPanel>
+            <TextBlock DockPanel.Dock="Right" Text="Ctrl+F Find   ·   F6 Focus   ·   F7 Next change" FontSize="12"
+                       ToolTip="Ctrl+F finds text. F6 cycles focus. F7 and Shift+F7 navigate changes."
+                       Foreground="{DynamicResource MutedInk}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <TextBlock Text="{Binding DetailText}" FontSize="12" Foreground="{DynamicResource MutedInk}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         </DockPanel>
         </Grid>

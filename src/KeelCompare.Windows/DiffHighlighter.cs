@@ -11,15 +11,6 @@ namespace KeelCompare.Windows;
 
 internal sealed class DiffHighlighter : IBackgroundRenderer
 {
-    private static readonly Brush RemovedFill = FrozenBrush(255, 235, 237);
-    private static readonly Brush AddedFill = FrozenBrush(229, 246, 234);
-    private static readonly Brush RemovedWord = FrozenBrush(249, 180, 185);
-    private static readonly Brush AddedWord = FrozenBrush(166, 227, 184);
-    private static readonly Brush RemovedInk = FrozenBrush(167, 42, 54);
-    private static readonly Brush AddedInk = FrozenBrush(31, 112, 60);
-    private static readonly Brush ReplacedInk = FrozenBrush(147, 93, 19);
-    private static readonly Brush SelectedInk = FrozenBrush(29, 91, 193);
-    private static readonly Pen SelectedBorder = FrozenPen(SelectedInk);
     private static readonly Typeface MarkerTypeface = new("Segoe UI");
 
     private readonly TextView _view;
@@ -28,6 +19,8 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
         ImmutableDictionary<int, ImmutableArray<TextChange>>.Empty;
     private int _selectedIndex = -1;
     private bool _isLeft;
+    private PreviewAppearance _appearance = PreviewAppearance.Default;
+    private Pen _selectedBorder = FrozenPen(PreviewPalette.Light.SelectedInk);
 
     public DiffHighlighter(TextView view)
     {
@@ -40,6 +33,15 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
     public FrameworkElement Margin { get; }
     public KnownLayer Layer => KnownLayer.Background;
     public event Action<int>? MarkerSelected;
+
+    public void ApplyAppearance(PreviewAppearance appearance)
+    {
+        _appearance = appearance;
+        _selectedBorder = FrozenPen(appearance.Palette.SelectedInk);
+        Margin.Width = Math.Max(18, 22 * appearance.Scale);
+        _view.InvalidateLayer(Layer);
+        Margin.InvalidateVisual();
+    }
 
     internal bool SelectMarkerAt(double y)
     {
@@ -77,12 +79,13 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
         {
             if (range.Length == 0)
             {
-                DrawGap(drawingContext, range.Start, index == _selectedIndex ? SelectedInk : Ink(change));
+                DrawGap(drawingContext, range.Start, index == _selectedIndex ? _appearance.Palette.SelectedInk : Ink(change));
             }
             else
             {
-                DrawRange(drawingContext, range, _isLeft ? RemovedFill : AddedFill,
-                    index == _selectedIndex ? SelectedBorder : null, true);
+                var palette = _appearance.Palette;
+                DrawRange(drawingContext, range, _isLeft ? palette.RemovedFill : palette.AddedFill,
+                    index == _selectedIndex ? _selectedBorder : null, true);
             }
 
             if (_details.TryGetValue(index, out var details))
@@ -93,7 +96,10 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
     private void DrawDetails(DrawingContext context, ImmutableArray<TextChange> changes, int first, int last)
     {
         var viewport = new Rect(0, 0, _view.ActualWidth, _view.ActualHeight);
-        var fill = _isLeft ? RemovedWord : AddedWord;
+        var palette = _appearance.Palette;
+        var fill = _isLeft ? palette.RemovedDetail : palette.AddedDetail;
+        // Preserve the editor's foreground contrast when system high contrast is active.
+        var border = palette.IsHighContrast ? _selectedBorder : null;
         int startIndex = FirstVisibleIndex(changes.Length, index => WordRange(changes[index]), first);
         for (int index = startIndex; index < changes.Length; index++)
         {
@@ -109,7 +115,7 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
             foreach (var rectangle in BackgroundGeometryBuilder.GetRectsForSegment(_view, segment))
             {
                 if (viewport.IntersectsWith(rectangle))
-                    context.DrawRoundedRectangle(fill, null, rectangle, 2, 2);
+                    context.DrawRoundedRectangle(palette.IsHighContrast ? null : fill, border, rectangle, 2, 2);
             }
         }
     }
@@ -128,9 +134,19 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
         if (!_view.VisualLinesValid || _view.VisualLines.Count == 0)
             return false;
 
-        first = _view.VisualLines[0].FirstDocumentLine.Offset;
-        var finalLine = _view.VisualLines[^1].LastDocumentLine;
-        last = finalLine.Offset + finalLine.TotalLength;
+        var firstVisual = _view.VisualLines[0];
+        var lastVisual = _view.VisualLines[^1];
+        var topLine = firstVisual.GetTextLineByVisualYPosition(_view.VerticalOffset);
+        int topColumn = firstVisual.GetTextLineVisualStartColumn(topLine);
+        first = firstVisual.FirstDocumentLine.Offset + firstVisual.GetRelativeOffset(topColumn);
+
+        double bottom = Math.Min(_view.VerticalOffset + _view.ActualHeight - 0.01,
+            lastVisual.VisualTop + lastVisual.Height - 0.01);
+        var bottomLine = lastVisual.GetTextLineByVisualYPosition(Math.Max(lastVisual.VisualTop, bottom));
+        int bottomColumn = lastVisual.GetTextLineVisualStartColumn(bottomLine) + bottomLine.Length;
+        last = bottomColumn >= lastVisual.VisualLength
+            ? lastVisual.LastDocumentLine.Offset + lastVisual.LastDocumentLine.TotalLength
+            : lastVisual.FirstDocumentLine.Offset + lastVisual.GetRelativeOffset(bottomColumn);
         return true;
     }
 
@@ -195,12 +211,17 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
 
     private double GapY(VisualLine line, int offset)
     {
-        double y = line.VisualTop - _view.VerticalOffset;
+        int column = VisualColumnAt(line, offset);
+        double y = line.GetVisualPosition(column, VisualYPosition.LineTop).Y - _view.VerticalOffset;
         // A missing final block follows an unterminated last line.
-        if (offset == _view.Document.TextLength && line.LastDocumentLine.Length > 0)
-            y += line.Height - 2;
+        if (offset == _view.Document.TextLength && offset > 0 && line.LastDocumentLine.Length > 0 &&
+            !UnicodeLineBreaks.IsExtraBreak(_view.Document.GetCharAt(offset - 1)))
+            y += line.GetTextLine(column).Height - 2;
         return y;
     }
+
+    private static int VisualColumnAt(VisualLine line, int offset) => line.GetVisualColumn(
+        Math.Clamp(offset - line.FirstDocumentLine.Offset, 0, line.LastDocumentLine.EndOffset - line.FirstDocumentLine.Offset));
 
     private void DrawGap(DrawingContext context, int offset, Brush brush)
     {
@@ -208,8 +229,8 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
             context.DrawRectangle(brush, null, new Rect(0, GapY(line, offset), Math.Max(0, _view.ActualWidth), 2));
     }
 
-    private static Brush Ink(LineChange change) =>
-        change.Left.Count == 0 ? AddedInk : change.Right.Count == 0 ? RemovedInk : ReplacedInk;
+    private Brush Ink(LineChange change) => change.Left.Count == 0 ? _appearance.Palette.AddedInk
+        : change.Right.Count == 0 ? _appearance.Palette.RemovedInk : _appearance.Palette.ReplacedInk;
 
     private static string Symbol(LineChange change) =>
         change.Left.Count == 0 ? "+" : change.Right.Count == 0 ? "−" : "~";
@@ -222,9 +243,9 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
         foreach (var marker in VisibleMarkers())
         {
             var text = new FormattedText(Symbol(marker.Change), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                MarkerTypeface, 14, Ink(marker.Change), VisualTreeHelper.GetDpi(margin).PixelsPerDip);
+                MarkerTypeface, _appearance.FontSize, Ink(marker.Change), VisualTreeHelper.GetDpi(margin).PixelsPerDip);
             if (marker.Index == _selectedIndex)
-                context.DrawRectangle(SelectedInk, null, new Rect(0, marker.Top, 2, marker.Height));
+                context.DrawRectangle(_appearance.Palette.SelectedInk, null, new Rect(0, marker.Top, 2, marker.Height));
 
             context.DrawText(text, new Point((margin.ActualWidth - text.Width) / 2,
                 marker.Top + (marker.Height - text.Height) / 2));
@@ -237,18 +258,16 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
             yield break;
         foreach (var (index, change, range) in VisibleBlocks(first, last))
         {
-            var line = VisibleLineAt(Math.Max(range.Start, first));
+            int offset = Math.Max(range.Start, first);
+            var line = VisibleLineAt(offset);
             if (line is null)
                 continue;
-            yield return (index, change, line.VisualTop - _view.VerticalOffset, line.Height);
+            int column = VisualColumnAt(line, offset);
+            double top = line.GetVisualPosition(column, VisualYPosition.LineTop).Y - _view.VerticalOffset;
+            double height = line.GetTextLine(column).Height;
+            if (top + height > 0 && top < _view.ActualHeight)
+                yield return (index, change, top, height);
         }
-    }
-
-    private static Brush FrozenBrush(byte red, byte green, byte blue)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
-        brush.Freeze();
-        return brush;
     }
 
     private static Pen FrozenPen(Brush brush)

@@ -15,6 +15,7 @@ public partial class MainWindow
     private bool _checkingClose;
     private bool _closeRequested;
     private string _lastFileStatus = string.Empty;
+    private UIElement? _fileOperationFocus;
 
     internal WorkspaceFiles Files => _files;
 
@@ -57,6 +58,8 @@ public partial class MainWindow
     private void OnFileStateChanged(object? sender, EventArgs e)
     {
         bool busy = _files.IsBusy;
+        if (busy)
+            _fileOperationFocus = Keyboard.FocusedElement as UIElement;
         WorkspaceRoot.IsEnabled = !busy;
         TopMenu.IsEnabled = !busy;
         FileStatusBar.Visibility = _files.StatusText.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -68,11 +71,18 @@ public partial class MainWindow
             _closeRequested = false;
             Dispatcher.BeginInvoke(new Action(Close));
         }
+        else if (!busy && _fileOperationFocus is { IsVisible: true, IsEnabled: true, Focusable: true } focus)
+            focus.Focus();
+        if (!busy)
+            _fileOperationFocus = null;
     }
 
     private void OnOpenLeft(object sender, RoutedEventArgs e) => OpenFile(ComparisonSide.Left);
     private void OnOpenRight(object sender, RoutedEventArgs e) => OpenFile(ComparisonSide.Right);
-    private void OnOpenPair(object sender, RoutedEventArgs e) => _ = _files.OpenPairAsync();
+    private void OnOpenPair(object sender, RoutedEventArgs e) => _ = OpenPairAsync();
+    private void OnOpenActive(object sender, RoutedEventArgs e) => OpenFile(_activeSide);
+    private void OnSaveActive(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(_activeSide);
+    private void OnSaveActiveAs(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(_activeSide, true);
     private void OnSaveLeft(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(ComparisonSide.Left);
     private void OnSaveRight(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(ComparisonSide.Right);
     private void OnSaveLeftAs(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(ComparisonSide.Left, true);
@@ -82,10 +92,26 @@ public partial class MainWindow
     private void OnCopySummary(object sender, RoutedEventArgs e) => _ = _files.CopySummaryAsync();
     private void OnCancelFile(object sender, RoutedEventArgs e) => _files.Cancel();
 
-    private void OpenFile(ComparisonSide side)
+    private void OpenFile(ComparisonSide side) => _ = OpenFileAsync(side);
+
+    private async Task OpenFileAsync(ComparisonSide side)
     {
         _activeSide = side;
-        _ = _files.OpenAsync(side);
+        if (await _files.OpenAsync(side) && !_closed)
+            FocusPane(side);
+    }
+
+    private async Task OpenPairAsync()
+    {
+        var side = _activeSide;
+        if (await _files.OpenPairAsync() && !_closed)
+            FocusPane(side);
+    }
+
+    private void FocusPane(ComparisonSide side)
+    {
+        _activeSide = side;
+        ActiveEditor.TextArea.Focus();
     }
 
     private void OnFileDragOver(object sender, DragEventArgs e)
@@ -97,7 +123,7 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void OnFileDrop(object sender, DragEventArgs e)
+    private async void OnFileDrop(object sender, DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop))
             return;
@@ -112,7 +138,8 @@ public partial class MainWindow
             ? point.X < width / 2 ? ComparisonSide.Left : ComparisonSide.Right
             : _activeSide;
         _activeSide = side;
-        _ = _files.DropAsync(paths, side);
+        if (await _files.DropAsync(paths, side) && !_closed)
+            FocusPane(side);
     }
 
     private bool HandleFileShortcut(Key key, ModifierKeys modifiers)
@@ -120,7 +147,7 @@ public partial class MainWindow
         if (modifiers == ModifierKeys.Control && key == Key.O)
             OpenFile(_activeSide);
         else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.O)
-            _ = _files.OpenPairAsync();
+            _ = OpenPairAsync();
         else if (key == Key.S && (modifiers == ModifierKeys.Control || modifiers == (ModifierKeys.Control | ModifierKeys.Shift)))
             _ = _files.SaveAsync(_activeSide, modifiers.HasFlag(ModifierKeys.Shift));
         else

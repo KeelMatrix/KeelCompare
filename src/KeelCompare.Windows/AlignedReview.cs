@@ -19,6 +19,9 @@ public sealed class AlignedReview : ListBox
     public static readonly DependencyProperty SelectedChangeIndexProperty = DependencyProperty.Register(
         nameof(SelectedChangeIndex), typeof(int), typeof(AlignedReview), new PropertyMetadata(-1));
 
+    public static readonly DependencyProperty AppearanceProperty = DependencyProperty.Register(nameof(Appearance),
+        typeof(PreviewAppearance), typeof(AlignedReview), new PropertyMetadata(PreviewAppearance.Default));
+
     private LineAlignment? _alignment;
 
     public ImmutableDictionary<int, ImmutableArray<TextChange>> Details
@@ -31,6 +34,12 @@ public sealed class AlignedReview : ListBox
     {
         get => (int)GetValue(SelectedChangeIndexProperty);
         set => SetValue(SelectedChangeIndexProperty, value);
+    }
+
+    public PreviewAppearance Appearance
+    {
+        get => (PreviewAppearance)GetValue(AppearanceProperty);
+        set => SetValue(AppearanceProperty, value);
     }
 
     internal void Update(LineAlignment? alignment, ImmutableDictionary<int, ImmutableArray<TextChange>> details,
