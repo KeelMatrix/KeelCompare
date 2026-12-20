@@ -2,7 +2,9 @@ using System.Collections;
 using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using KeelCompare.Application;
 using KeelCompare.Core;
 using TextChange = KeelCompare.Core.TextChange;
@@ -23,6 +25,12 @@ public sealed class AlignedReview : ListBox
         typeof(PreviewAppearance), typeof(AlignedReview), new PropertyMetadata(PreviewAppearance.Default));
 
     private LineAlignment? _alignment;
+    private ChangesOnlyProjection? _projection;
+    private bool _changesOnly;
+    private static readonly DependencyPropertyKey HasExpandedContextPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(HasExpandedContext), typeof(bool), typeof(AlignedReview), new PropertyMetadata(false));
+    public static readonly DependencyProperty HasExpandedContextProperty = HasExpandedContextPropertyKey.DependencyProperty;
+    public bool HasExpandedContext => (bool)GetValue(HasExpandedContextProperty);
 
     public ImmutableDictionary<int, ImmutableArray<TextChange>> Details
     {
@@ -48,10 +56,65 @@ public sealed class AlignedReview : ListBox
         if (_alignment != alignment)
         {
             _alignment = alignment;
-            ItemsSource = alignment is null ? null : new AlignmentItems(alignment);
+            _projection = _changesOnly && alignment is not null ? new ChangesOnlyProjection(alignment) : null;
+            RebuildItems();
         }
         Details = details;
         SelectedChangeIndex = selectedIndex;
+    }
+
+    internal void SetChangesOnly(bool enabled)
+    {
+        if (_changesOnly == enabled)
+            return;
+        _changesOnly = enabled;
+        _projection = enabled && _alignment is not null ? new ChangesOnlyProjection(_alignment) : null;
+        RebuildItems();
+    }
+
+    private void RebuildItems()
+    {
+        ItemsSource = _alignment is null ? null : new AlignmentItems(_alignment, _projection);
+        SetValue(HasExpandedContextPropertyKey, _projection?.HasExpandedContext == true);
+    }
+
+    internal void ExpandContext(int row)
+    {
+        if (_projection is null || _projection.Count == 0 ||
+            _projection.At(_projection.IndexOfRow(row)) is not { HiddenCount: > 0 } entry || entry.Row != row)
+            return;
+        ItemsSource = null;
+        _projection.Expand(row);
+        RebuildItems();
+        RevealRow(row);
+        SelectedIndex = _projection.IndexOfRow(row);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (ItemContainerGenerator.ContainerFromIndex(SelectedIndex) is ListBoxItem item)
+                item.Focus();
+        }));
+    }
+
+    internal void CollapseContext()
+    {
+        if (_projection?.HasExpandedContext != true)
+            return;
+        int row = FirstVisibleRow();
+        ItemsSource = null;
+        _projection.CollapseAll();
+        RebuildItems();
+        RevealRow(row);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter or Key.Space && SelectedItem is ReviewRow { HiddenCount: > 0 } gap)
+        {
+            ExpandContext(gap.Index);
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
     }
 
     internal void RevealChange(int index)
@@ -59,21 +122,23 @@ public sealed class AlignedReview : ListBox
         if (_alignment is null)
             return;
         int row = _alignment.FirstRowOfChange(index);
-        SelectedIndex = row;
+        SelectedIndex = DisplayIndex(row);
         RevealRow(row);
     }
 
     internal void RevealRow(int row)
     {
         if (Items.Count > 0)
-            ScrollIntoView(Items[Math.Clamp(row, 0, Items.Count - 1)]);
+            ScrollIntoView(Items[DisplayIndex(row)]);
     }
+
+    private int DisplayIndex(int row) => _projection?.IndexOfRow(row) ?? Math.Clamp(row, 0, Items.Count - 1);
 
     internal IEnumerable<int> VisibleChangeIndices()
     {
         foreach (var container in RealizedRows())
         {
-            if (container.Content is ReviewRow item && item.Alignment == _alignment && item.Row.ChangeIndex >= 0 &&
+            if (container.Content is ReviewRow { HiddenCount: 0 } item && item.Alignment == _alignment && item.Row.ChangeIndex >= 0 &&
                 IsInViewport(container))
                 yield return item.Row.ChangeIndex;
         }
@@ -120,9 +185,9 @@ public sealed class AlignedReview : ListBox
 
     // WPF's collection view can index this list directly. Only realized rows
     // acquire view objects and text substrings, even for a large alignment.
-    private sealed class AlignmentItems(LineAlignment alignment) : IList
+    private sealed class AlignmentItems(LineAlignment alignment, ChangesOnlyProjection? projection) : IList
     {
-        public int Count => alignment.Rows.Length;
+        public int Count => projection?.Count ?? alignment.Rows.Length;
         public bool IsReadOnly => true;
         public bool IsFixedSize => true;
         public bool IsSynchronized => false;
@@ -133,11 +198,18 @@ public sealed class AlignedReview : ListBox
             {
                 ArgumentOutOfRangeException.ThrowIfNegative(index);
                 ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
-                return new ReviewRow(alignment, index);
+                var entry = projection?.At(index) ?? new ChangesOnlyProjection.Entry(index, 0);
+                return new ReviewRow(alignment, entry.Row, entry.HiddenCount);
             }
             set => throw new NotSupportedException();
         }
-        public int IndexOf(object? value) => value is ReviewRow row && row.Alignment == alignment ? row.Index : -1;
+        public int IndexOf(object? value)
+        {
+            if (value is not ReviewRow row || row.Alignment != alignment || row.Index < 0 || row.Index >= alignment.Rows.Length)
+                return -1;
+            int index = projection?.IndexOfRow(row.Index) ?? row.Index;
+            return Equals(this[index], row) ? index : -1;
+        }
         public bool Contains(object? value) => IndexOf(value) >= 0;
         public void CopyTo(Array array, int index)
         {
@@ -157,12 +229,13 @@ public sealed class AlignedReview : ListBox
     }
 }
 
-internal sealed record ReviewRow(LineAlignment Alignment, int Index)
+internal sealed record ReviewRow(LineAlignment Alignment, int Index, int HiddenCount = 0)
 {
     public AlignedRow Row => Alignment.Rows[Index];
 
     public override string ToString() =>
-        $"Left {LineName(Row.LeftLine)}, right {LineName(Row.RightLine)}, {Row.Kind}";
+        HiddenCount > 0 ? $"Show {HiddenCount:N0} hidden context rows"
+            : $"Left {LineName(Row.LeftLine)}, right {LineName(Row.RightLine)}, {Row.Kind}";
 
     private static string LineName(int index) => index < 0 ? "gap" : $"line {index + 1}";
 }

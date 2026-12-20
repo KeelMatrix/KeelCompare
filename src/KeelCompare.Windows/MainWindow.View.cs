@@ -11,8 +11,8 @@ namespace KeelCompare.Windows;
 
 public partial class MainWindow
 {
-    private const int MinimumZoom = 70;
-    private const int MaximumZoom = 200;
+    private const int MinimumZoom = ViewPreferences.MinimumZoom;
+    private const int MaximumZoom = ViewPreferences.MaximumZoom;
     private PreviewAppearance _appearance = PreviewAppearance.Default;
     private ResourceDictionary? _controlTheme;
     private bool _viewsInitialized;
@@ -28,12 +28,47 @@ public partial class MainWindow
 
     private void InitializeViewControls()
     {
+        if (_preferencesStore is not null)
+        {
+            var preferences = _preferencesStore.Load();
+            DarkModeMenu.IsChecked = preferences.DarkMode;
+            WordWrapMenu.IsChecked = preferences.WordWrap;
+            WhitespaceMenu.IsChecked = preferences.ShowWhitespace;
+            LinkScrollingCheck.IsChecked = preferences.LinkScrolling;
+            ChangesOnlyCheck.IsChecked = preferences.ChangesOnly;
+            ReviewList.SetChangesOnly(preferences.ChangesOnly);
+            _workspace.DetailLevel = preferences.DetailLevel;
+            _appearance = _appearance with
+            {
+                ZoomPercent = preferences.ZoomPercent,
+                WordWrap = preferences.WordWrap,
+                ShowWhitespace = preferences.ShowWhitespace
+            };
+        }
         _viewsInitialized = true;
         UpdateTheme();
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         PreviewMouseWheel += OnZoomWheel;
         LeftEditor.TextChanged += OnFindDocumentChanged;
         RightEditor.TextChanged += OnFindDocumentChanged;
+    }
+
+    private void SaveViewPreferences()
+    {
+        if (_preferencesStore is null)
+            return;
+        var preferences = new ViewPreferences
+        {
+            DarkMode = DarkModeMenu.IsChecked,
+            WordWrap = _appearance.WordWrap,
+            ShowWhitespace = _appearance.ShowWhitespace,
+            ZoomPercent = _appearance.ZoomPercent,
+            LinkScrolling = LinkScrollingCheck.IsChecked == true,
+            ChangesOnly = ChangesOnlyCheck.IsChecked == true,
+            DetailLevel = _workspace.DetailLevel
+        };
+        if (!_preferencesStore.TrySave(preferences))
+            System.Diagnostics.Trace.TraceWarning("KeelCompare could not save view preferences.");
     }
 
     private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
@@ -123,9 +158,18 @@ public partial class MainWindow
     private static (int Offset, double WithinLine)? CaptureAnchor(ComparisonEditor editor) =>
         editor.TryGetTopPosition(out int offset, out double withinLine) ? (offset, withinLine) : null;
 
-    private void OnWordWrap(object sender, RoutedEventArgs e) => ApplyAppearance(_appearance with { WordWrap = WordWrapMenu.IsChecked });
-    private void OnWhitespace(object sender, RoutedEventArgs e) => ApplyAppearance(_appearance with { ShowWhitespace = WhitespaceMenu.IsChecked });
-    private void OnDarkMode(object sender, RoutedEventArgs e) => UpdateTheme();
+    private void OnWordWrap(object sender, RoutedEventArgs e)
+    {
+        if (_viewsInitialized) ApplyAppearance(_appearance with { WordWrap = WordWrapMenu.IsChecked });
+    }
+    private void OnWhitespace(object sender, RoutedEventArgs e)
+    {
+        if (_viewsInitialized) ApplyAppearance(_appearance with { ShowWhitespace = WhitespaceMenu.IsChecked });
+    }
+    private void OnDarkMode(object sender, RoutedEventArgs e)
+    {
+        if (_viewsInitialized) UpdateTheme();
+    }
     private void OnZoomIn(object sender, RoutedEventArgs e) => ChangeZoom(10);
     private void OnZoomOut(object sender, RoutedEventArgs e) => ChangeZoom(-10);
     private void OnZoomReset(object sender, RoutedEventArgs e) => SetZoom(100);

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -13,6 +14,7 @@ namespace KeelCompare.Windows;
 public partial class MainWindow : Window
 {
     private readonly WorkspaceViewModel _workspace;
+    private readonly ViewPreferencesStore? _preferencesStore;
     private bool _synchronizingEditors;
     private string _lastStatus = string.Empty;
     private string _lastNavigation = string.Empty;
@@ -33,13 +35,16 @@ public partial class MainWindow : Window
     private InlineDetailLevel _lastDetailLevel = InlineDetailLevel.Words;
     private int _compareInspectionVersion;
 
-    public MainWindow() : this(new WorkspaceViewModel(new TextComparer()))
+    public MainWindow() : this(new WorkspaceViewModel(new TextComparer()), preferencesStore: new ViewPreferencesStore(
+        Environment.GetEnvironmentVariable("KEELCOMPARE_PREFERENCES_PATH") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeelMatrix", "KeelCompare", "view-preferences.json")))
     {
     }
 
-    internal MainWindow(WorkspaceViewModel workspace, IFileInteraction? fileInteraction = null)
+    internal MainWindow(WorkspaceViewModel workspace, IFileInteraction? fileInteraction = null, ViewPreferencesStore? preferencesStore = null)
     {
         _workspace = workspace;
+        _preferencesStore = preferencesStore;
         InitializeComponent();
         DataContext = workspace;
         InitializeFiles(fileInteraction);
@@ -302,7 +307,7 @@ public partial class MainWindow : Window
 
     private void OnLinkScrollingChanged(object sender, RoutedEventArgs e)
     {
-        if (LinkScrollingCheck.IsChecked == true)
+        if (_viewsInitialized && LinkScrollingCheck.IsChecked == true)
             QueueScrollLink(ActiveEditor);
     }
 
@@ -364,7 +369,41 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnViewModeChanged(object sender, RoutedEventArgs e) => SetAlignedView(AlignedViewCheck.IsChecked == true);
+    private void OnViewModeChanged(object sender, RoutedEventArgs e)
+    {
+        if (_viewsInitialized) SetAlignedView(AlignedViewCheck.IsChecked == true);
+    }
+
+    private void OnChangesOnlyChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_viewsInitialized)
+            return;
+        int anchor = ReviewList.FirstVisibleRow();
+        _synchronizingEditors = true;
+        try
+        {
+            ReviewList.SetChangesOnly(ChangesOnlyCheck.IsChecked == true);
+            if (_workspace.HasSelectedChange)
+                ReviewList.RevealChange(_workspace.SelectedChangeIndex);
+            else
+                ReviewList.RevealRow(anchor);
+        }
+        finally { _synchronizingEditors = false; }
+        QueueVisibleDetails();
+    }
+
+    private void OnCollapseContext(object sender, RoutedEventArgs e)
+    {
+        _synchronizingEditors = true;
+        try
+        {
+            ReviewList.CollapseContext();
+            if (_workspace.HasSelectedChange)
+                ReviewList.RevealChange(_workspace.SelectedChangeIndex);
+        }
+        finally { _synchronizingEditors = false; }
+        QueueVisibleDetails();
+    }
 
     internal void SetAlignedView(bool review)
     {
@@ -434,7 +473,7 @@ public partial class MainWindow : Window
     {
         if (!_reviewMode || _synchronizingEditors)
             return;
-        if (ReviewList.SelectedItem is ReviewRow item && item.Row.ChangeIndex >= 0)
+        if (ReviewList.SelectedItem is ReviewRow { HiddenCount: 0 } item && item.Row.ChangeIndex >= 0)
             _workspace.SelectChange(item.Row.ChangeIndex);
         else
             _workspace.ClearSelection();
@@ -500,6 +539,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _closed = true;
+        SaveViewPreferences();
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         _files.Changed -= OnFileStateChanged;
         _workspace.PropertyChanged -= OnWorkspaceChanged;

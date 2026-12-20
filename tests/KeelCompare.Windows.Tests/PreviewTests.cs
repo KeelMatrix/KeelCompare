@@ -1,5 +1,8 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -14,6 +17,129 @@ namespace KeelCompare.Windows.Tests;
 
 public class PreviewTests
 {
+    [Fact]
+    public Task ViewPreferencesRestoreAcrossWindows() => RunStaAsync(async () =>
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"KeelCompareView-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var store = new ViewPreferencesStore(Path.Combine(directory, "view.json"));
+        try
+        {
+            var first = new MainWindow(new WorkspaceViewModel(new TextComparer()), new TestFileInteraction(), store);
+            await LayoutAsync(first);
+            first.WordWrapMenu.IsChecked = true;
+            first.WhitespaceMenu.IsChecked = true;
+            first.LinkScrollingCheck.IsChecked = false;
+            first.ChangesOnlyCheck.IsChecked = true;
+            first.HandleShortcut(Key.Add, ModifierKeys.Control);
+            first.Close();
+            var restored = new MainWindow(new WorkspaceViewModel(new TextComparer()), new TestFileInteraction(), store);
+            try
+            {
+                await LayoutAsync(restored);
+                Assert.True(restored.LeftEditor.WordWrap);
+                Assert.True(restored.LeftEditor.Options.ShowSpaces);
+                Assert.False(restored.LinkScrollingCheck.IsChecked);
+                Assert.True(restored.ChangesOnlyCheck.IsChecked);
+                Assert.Equal("110%", restored.ZoomLevelButton.Content);
+                Assert.Empty(restored.LeftEditor.Text);
+            }
+            finally { restored.Close(); }
+        }
+        finally { Directory.Delete(directory, true); }
+    });
+
+    [Fact]
+    public Task LiveWindowAutomationAndLargeFilesKeepChangesNavigable() => RunStaAsync(async () =>
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"KeelCompareLarge-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction())
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000,
+            ShowInTaskbar = false, ShowActivated = false
+        };
+        try
+        {
+            string left = Path.Combine(directory, "left.txt"), right = Path.Combine(directory, "right.txt");
+            await File.WriteAllLinesAsync(left, Enumerable.Range(0, 100_000).Select(i => $"Harbor manifest row {i:D6}"));
+            await File.WriteAllLinesAsync(right, Enumerable.Range(0, 100_000).Select(i =>
+                i is 100 or 50_000 or 99_900 ? $"Updated row {i:D6}" : $"Harbor manifest row {i:D6}"));
+            window.Show();
+            await LayoutAsync(window);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            Assert.True(await window.Files.DropAsync([left, right], ComparisonSide.Left));
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            double loadMs = timer.Elapsed.TotalMilliseconds;
+            Assert.Equal(3, workspace.ChangeCount);
+
+            Assert.Equal("Left text editor", AutomationProperties.GetName(window.LeftEditor.TextArea));
+            var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            Assert.NotEqual(IntPtr.Zero, handle);
+            await Task.Run(() =>
+            {
+                var root = AutomationElement.FromHandle(handle);
+                var toggle = root.FindFirst(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.NameProperty, "Aligned review"));
+                Assert.NotNull(toggle);
+                ((TogglePattern)toggle.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            });
+            await LayoutAsync(window);
+            Assert.Equal(Visibility.Visible, window.ReviewSurface.Visibility);
+            timer.Restart();
+            ToggleAutomation(window.ChangesOnlyCheck);
+            await LayoutAsync(window);
+            double projectionMs = timer.Elapsed.TotalMilliseconds;
+            Assert.InRange(window.ReviewList.Items.Count, 3, 40);
+            var gap = Assert.IsType<ReviewRow>(window.ReviewList.Items[0]);
+            Assert.True(gap.HiddenCount > 0);
+            window.ReviewList.RevealRow(gap.Index);
+            await LayoutAsync(window);
+            var container = Assert.IsType<ListBoxItem>(window.ReviewList.ItemContainerGenerator.ContainerFromIndex(0));
+            var button = Assert.IsType<Button>(FindVisualChild<Button>(container));
+            var peer = new ButtonAutomationPeer(button);
+            Assert.Contains("hidden context rows", peer.GetName());
+            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+            await LayoutAsync(window);
+            Assert.Equal(0, Assert.IsType<ReviewRow>(window.ReviewList.Items[0]).HiddenCount);
+            window.ReviewList.CollapseContext();
+            await LayoutAsync(window);
+            Assert.InRange(window.ReviewList.Items.Count, 3, 40);
+
+            Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
+            Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
+            Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
+            await LayoutAsync(window);
+            Assert.Equal(2, workspace.SelectedChangeIndex);
+            Assert.Equal(99_900, Assert.IsType<ReviewRow>(window.ReviewList.SelectedItem).Row.LeftLine);
+            Assert.NotNull(window.ReviewList.ItemContainerGenerator.ContainerFromIndex(window.ReviewList.SelectedIndex));
+            await LayoutAsync(window, 864, 550);
+            AssertFits(window, window.ChangesOnlyCheck);
+            AssertFits(window, window.NextButton);
+            var highDpi = new RenderTargetBitmap(1728, 1100, 192, 192, PixelFormats.Pbgra32);
+            highDpi.Render((FrameworkElement)window.Content);
+            Assert.Equal(192, highDpi.DpiX);
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            string metrics = $"100,000 lines per pane; open/compare/layout {loadMs:F0} ms; changes-only projection/layout {projectionMs:F0} ms; test process working set {process.WorkingSet64 / 1024.0 / 1024:F0} MiB";
+            string? metricsPath = Environment.GetEnvironmentVariable("KEELCOMPARE_QA_PERF_PATH");
+            if (!string.IsNullOrWhiteSpace(metricsPath))
+                File.WriteAllText(metricsPath, metrics);
+        }
+        finally
+        {
+            window.Close();
+            Directory.Delete(directory, true);
+        }
+
+        static void ToggleAutomation(CheckBox checkBox)
+        {
+            var peer = new CheckBoxAutomationPeer(checkBox);
+            ((IToggleProvider)peer.GetPattern(PatternInterface.Toggle)).Toggle();
+        }
+    });
+
     [Fact]
     public Task BrandingUsesEmbeddedArtworkAndLeavesTheEditorsUnobstructed() => RunStaAsync(async () =>
     {

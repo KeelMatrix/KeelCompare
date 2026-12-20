@@ -122,14 +122,14 @@
                     <MenuItem Header="Find _previous" InputGestureText="Shift+F3" Click="OnFindPrevious" />
                 </MenuItem>
                 <MenuItem Header="_View">
-                    <MenuItem x:Name="WordWrapMenu" Header="_Word wrap in editors" IsCheckable="True" Click="OnWordWrap" />
-                    <MenuItem x:Name="WhitespaceMenu" Header="Visible white_space" IsCheckable="True" Click="OnWhitespace" />
+                    <MenuItem x:Name="WordWrapMenu" Header="_Word wrap in editors" IsCheckable="True" Checked="OnWordWrap" Unchecked="OnWordWrap" />
+                    <MenuItem x:Name="WhitespaceMenu" Header="Visible white_space" IsCheckable="True" Checked="OnWhitespace" Unchecked="OnWhitespace" />
                     <Separator />
                     <MenuItem Header="Zoom _in" InputGestureText="Ctrl++" Click="OnZoomIn" />
                     <MenuItem Header="Zoom _out" InputGestureText="Ctrl+-" Click="OnZoomOut" />
                     <MenuItem Header="Reset _zoom" InputGestureText="Ctrl+0" Click="OnZoomReset" />
                     <Separator />
-                    <MenuItem x:Name="DarkModeMenu" Header="_Dark mode" IsCheckable="True" Click="OnDarkMode" />
+                    <MenuItem x:Name="DarkModeMenu" Header="_Dark mode" IsCheckable="True" Checked="OnDarkMode" Unchecked="OnDarkMode" />
                 </MenuItem>
                 <MenuItem Header="_Help">
                     <MenuItem x:Name="AboutMenuItem" Header="_About KeelCompare…" Click="OnAbout" />
@@ -247,11 +247,11 @@
                         AutomationProperties.Name="{Binding CopyToRightText}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal">
-                <CheckBox x:Name="AlignedViewCheck" Content="Aligned review" Click="OnViewModeChanged"
+                <CheckBox x:Name="AlignedViewCheck" Content="Aligned review" Checked="OnViewModeChanged" Unchecked="OnViewModeChanged"
                           ToolTip="Read-only matching rows after comparison. Uncheck to edit."
                           ToolTipService.ShowOnDisabled="True" />
                 <CheckBox x:Name="LinkScrollingCheck" Content="Link scrolling" IsChecked="True"
-                          Click="OnLinkScrollingChanged" ToolTip="Keep matching lines together when the comparison is current" />
+                          Checked="OnLinkScrollingChanged" Unchecked="OnLinkScrollingChanged" ToolTip="Keep matching lines together when the comparison is current" />
                 <TextBlock Text="Highlights" VerticalAlignment="Center" Margin="0,0,7,0" />
                 <ComboBox x:Name="HighlightModeCombo" ItemsSource="{Binding DetailLevels}"
                           SelectedItem="{Binding DetailLevel}" MinWidth="95" VerticalAlignment="Center"
@@ -276,7 +276,7 @@
                     </ComboBox>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <CheckBox x:Name="FindCaseCheck" Content="Match case" Margin="8,0,0,0" Click="OnFindQueryChanged" />
+                    <CheckBox x:Name="FindCaseCheck" Content="Match case" Margin="8,0,0,0" Checked="OnFindQueryChanged" Unchecked="OnFindQueryChanged" />
                     <Button Content="Previous" Style="{StaticResource CompactButton}" Click="OnFindPrevious"
                             AutomationProperties.Name="Previous search match" ToolTip="Previous match (Shift+F3)" />
                     <Button Content="Next" Style="{StaticResource CompactButton}" Click="OnFindNext"
@@ -457,6 +457,7 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <Grid Background="{DynamicResource HeaderBrush}">
@@ -495,7 +496,16 @@
                         </DockPanel>
                     </Border>
                 </Grid>
-                <local:AlignedReview x:Name="ReviewList" Grid.Row="1" BorderThickness="0"
+                <DockPanel Grid.Row="1" Background="{DynamicResource HeaderBrush}" Margin="0,0,0,2">
+                    <StackPanel Orientation="Horizontal" Margin="10,3">
+                        <CheckBox x:Name="ChangesOnlyCheck" Content="Changes only" Checked="OnChangesOnlyChanged" Unchecked="OnChangesOnlyChanged"
+                                  ToolTip="Show changed rows with three surrounding context rows" />
+                        <Button Content="Collapse context" Click="OnCollapseContext"
+                                Style="{StaticResource CompactButton}"
+                                IsEnabled="{Binding HasExpandedContext, ElementName=ReviewList}" />
+                    </StackPanel>
+                </DockPanel>
+                <local:AlignedReview x:Name="ReviewList" Grid.Row="2" BorderThickness="0"
                     Background="{DynamicResource SurfaceBrush}" HorizontalContentAlignment="Stretch"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
                     ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
@@ -530,7 +540,7 @@
                         </DataTemplate>
                     </local:AlignedReview.ItemTemplate>
                 </local:AlignedReview>
-                <TextBlock Grid.Row="1" Text="{Binding ReviewStatusText}" Margin="24" VerticalAlignment="Center"
+                <TextBlock Grid.Row="2" Text="{Binding ReviewStatusText}" Margin="24" VerticalAlignment="Center"
                            HorizontalAlignment="Center" Foreground="{DynamicResource MutedInk}" IsHitTestVisible="False">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">

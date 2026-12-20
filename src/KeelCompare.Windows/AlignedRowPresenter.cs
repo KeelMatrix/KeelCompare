@@ -27,6 +27,7 @@ public sealed class AlignedRowPresenter : Grid
     private readonly Cell _right = new();
     private readonly Border _selection = new() { IsHitTestVisible = false, BorderThickness = new Thickness(1) };
     private readonly Border _divider = new();
+    private readonly Button _context = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(8, 2, 8, 2) };
 
     public AlignedRowPresenter()
     {
@@ -41,7 +42,24 @@ public sealed class AlignedRowPresenter : Grid
         Children.Add(_divider);
         SetColumnSpan(_selection, 3);
         Children.Add(_selection);
+        SetColumnSpan(_context, 3);
+        Children.Add(_context);
+        _context.Click += OnContextClick;
         DataContextChanged += (_, _) => Refresh();
+    }
+
+    private void OnContextClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ReviewRow { HiddenCount: > 0 } gap)
+            return;
+        for (DependencyObject? parent = this; parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is AlignedReview review)
+            {
+                review.ExpandContext(gap.Index);
+                break;
+            }
+        }
     }
 
     public ImmutableDictionary<int, ImmutableArray<TextChange>> Details
@@ -82,6 +100,18 @@ public sealed class AlignedRowPresenter : Grid
         var appearance = Appearance;
         MinHeight = Math.Max(20, 25 * appearance.Scale);
         _divider.Background = appearance.Palette.Border;
+        bool hidden = DataContext is ReviewRow { HiddenCount: > 0 };
+        _context.Visibility = hidden ? Visibility.Visible : Visibility.Collapsed;
+        _left.Root.Visibility = _right.Root.Visibility = _divider.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        if (hidden && DataContext is ReviewRow gap)
+        {
+            _context.Content = $"Show {gap.HiddenCount:N0} hidden context rows";
+            _context.FontSize = appearance.FontSize;
+            _left.Clear(appearance);
+            _right.Clear(appearance);
+            UpdateSelection();
+            return;
+        }
         if (DataContext is not ReviewRow item)
         {
             _left.Clear(appearance);
