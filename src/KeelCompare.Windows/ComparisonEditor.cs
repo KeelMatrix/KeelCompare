@@ -61,6 +61,13 @@ public sealed class ComparisonEditor : TextEditor
         }
     }
 
+    internal void LoadContents(string text)
+    {
+        Text = text;
+        TextArea.ClearSelection();
+        CaretOffset = 0;
+    }
+
     internal void InsertPlainText(string text)
     {
         if (text.Length == 0)

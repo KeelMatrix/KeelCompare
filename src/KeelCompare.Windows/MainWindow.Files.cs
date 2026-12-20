@@ -1,0 +1,168 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Input;
+using KeelCompare.Application;
+
+namespace KeelCompare.Windows;
+
+public partial class MainWindow
+{
+    private WorkspaceFiles _files = null!;
+    private ComparisonSide _activeSide = ComparisonSide.Left;
+    private long _leftLoadGeneration;
+    private long _rightLoadGeneration;
+    private bool _closeApproved;
+    private bool _checkingClose;
+    private bool _closeRequested;
+    private string _lastFileStatus = string.Empty;
+
+    internal WorkspaceFiles Files => _files;
+
+    private void InitializeFiles(IFileInteraction? interaction)
+    {
+        _files = new WorkspaceFiles(_workspace, interaction ?? new WindowsFileInteraction(this));
+        _files.Changed += OnFileStateChanged;
+        LeftEditor.IsKeyboardFocusWithinChanged += (_, _) =>
+        {
+            if (LeftEditor.IsKeyboardFocusWithin) _activeSide = ComparisonSide.Left;
+        };
+        RightEditor.IsKeyboardFocusWithinChanged += (_, _) =>
+        {
+            if (RightEditor.IsKeyboardFocusWithin) _activeSide = ComparisonSide.Right;
+        };
+        Closing += OnWindowClosing;
+    }
+
+    private bool SynchronizeFileContents()
+    {
+        bool leftOpened = _leftLoadGeneration != _workspace.LeftDocument.LoadGeneration;
+        bool rightOpened = _rightLoadGeneration != _workspace.RightDocument.LoadGeneration;
+        if (leftOpened)
+        {
+            _leftLoadGeneration = _workspace.LeftDocument.LoadGeneration;
+            LeftEditor.LoadContents(_workspace.Inputs.LeftText);
+        }
+        else
+            LeftEditor.ReplaceContents(_workspace.Inputs.LeftText);
+        if (rightOpened)
+        {
+            _rightLoadGeneration = _workspace.RightDocument.LoadGeneration;
+            RightEditor.LoadContents(_workspace.Inputs.RightText);
+        }
+        else
+            RightEditor.ReplaceContents(_workspace.Inputs.RightText);
+        return leftOpened || rightOpened;
+    }
+
+    private void OnFileStateChanged(object? sender, EventArgs e)
+    {
+        bool busy = _files.IsBusy;
+        WorkspaceRoot.IsEnabled = !busy;
+        TopMenu.IsEnabled = !busy;
+        FileStatusBar.Visibility = _files.StatusText.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        FileStatusText.Text = _files.StatusText;
+        CancelFileButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        AnnounceChange(FileStatusText, _files.StatusText, ref _lastFileStatus);
+        if (!busy && _closeRequested && !_checkingClose)
+        {
+            _closeRequested = false;
+            Dispatcher.BeginInvoke(new Action(Close));
+        }
+    }
+
+    private void OnOpenLeft(object sender, RoutedEventArgs e) => OpenFile(ComparisonSide.Left);
+    private void OnOpenRight(object sender, RoutedEventArgs e) => OpenFile(ComparisonSide.Right);
+    private void OnOpenPair(object sender, RoutedEventArgs e) => _ = _files.OpenPairAsync();
+    private void OnSaveLeft(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(ComparisonSide.Left);
+    private void OnSaveRight(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(ComparisonSide.Right);
+    private void OnSaveLeftAs(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(ComparisonSide.Left, true);
+    private void OnSaveRightAs(object sender, RoutedEventArgs e) => _ = _files.SaveAsync(ComparisonSide.Right, true);
+    private void OnExportHtml(object sender, RoutedEventArgs e) => _ = _files.ExportAsync(true);
+    private void OnExportText(object sender, RoutedEventArgs e) => _ = _files.ExportAsync(false);
+    private void OnCopySummary(object sender, RoutedEventArgs e) => _ = _files.CopySummaryAsync();
+    private void OnCancelFile(object sender, RoutedEventArgs e) => _files.Cancel();
+
+    private void OpenFile(ComparisonSide side)
+    {
+        _activeSide = side;
+        _ = _files.OpenAsync(side);
+    }
+
+    private void OnFileDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+            return;
+        e.Effects = !_files.IsBusy && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 or 2 }
+            ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnFileDrop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+            return;
+        e.Handled = true;
+        if (_files.IsBusy || e.Data.GetData(DataFormats.FileDrop) is not string[] paths)
+            return;
+
+        var point = e.GetPosition(_reviewMode ? ReviewSurface : EditorSurface);
+        double width = _reviewMode ? ReviewSurface.ActualWidth : EditorSurface.ActualWidth;
+        double height = _reviewMode ? ReviewSurface.ActualHeight : EditorSurface.ActualHeight;
+        var side = point.X >= 0 && point.X <= width && point.Y >= 0 && point.Y <= height
+            ? point.X < width / 2 ? ComparisonSide.Left : ComparisonSide.Right
+            : _activeSide;
+        _activeSide = side;
+        _ = _files.DropAsync(paths, side);
+    }
+
+    private bool HandleFileShortcut(Key key, ModifierKeys modifiers)
+    {
+        if (modifiers == ModifierKeys.Control && key == Key.O)
+            OpenFile(_activeSide);
+        else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.O)
+            _ = _files.OpenPairAsync();
+        else if (key == Key.S && (modifiers == ModifierKeys.Control || modifiers == (ModifierKeys.Control | ModifierKeys.Shift)))
+            _ = _files.SaveAsync(_activeSide, modifiers.HasFlag(ModifierKeys.Shift));
+        else
+            return false;
+        return true;
+    }
+
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (_closeApproved)
+            return;
+        if (_files.IsBusy)
+        {
+            e.Cancel = true;
+            if (!_checkingClose)
+            {
+                _closeRequested = true;
+                _files.Cancel();
+            }
+            return;
+        }
+        if (!_workspace.HasUnsavedChanges)
+            return;
+
+        e.Cancel = true;
+        if (_checkingClose)
+            return;
+        _checkingClose = true;
+        Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            try
+            {
+                if (await _files.ConfirmCloseAsync())
+                {
+                    _closeApproved = true;
+                    Close();
+                }
+            }
+            finally
+            {
+                _checkingClose = false;
+            }
+        }));
+    }
+}

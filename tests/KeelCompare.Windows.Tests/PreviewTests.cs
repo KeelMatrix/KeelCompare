@@ -15,6 +15,48 @@ namespace KeelCompare.Windows.Tests;
 public class PreviewTests
 {
     [Fact]
+    public Task OpenDropAndSaveUpdateEditorsWithoutReplayingOldUndoHistory() => RunStaAsync(async () =>
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"KeelComparePreview-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var interaction = new TestFileInteraction();
+        var window = new MainWindow(workspace, interaction);
+        try
+        {
+            string left = Path.Combine(directory, "left.txt");
+            string right = Path.Combine(directory, "right.txt");
+            await TextFileStore.SaveAsync(left, "a\r\n", TextFileEncoding.Utf16LittleEndian, false);
+            await TextFileStore.SaveAsync(right, "b\n", TextFileEncoding.Utf8, false);
+            await LayoutAsync(window);
+            window.LeftEditor.InsertPlainText("previous draft");
+            interaction.OpenPaths = [left];
+            Assert.True(await window.Files.OpenAsync(ComparisonSide.Left));
+            Assert.Equal("a\r\n", window.LeftEditor.Text);
+            Assert.False(window.LeftEditor.CanUndo);
+            Assert.Equal(TextFileEncoding.Utf16LittleEndian, workspace.LeftDocument.Encoding);
+            Assert.True(await window.Files.DropAsync([right], ComparisonSide.Right));
+            Assert.Equal("b\n", window.RightEditor.Text);
+            Assert.Equal(right, workspace.RightDocument.Path);
+            Assert.False(workspace.HasUnsavedChanges);
+            window.LeftEditor.Document.Insert(0, "new ");
+            Assert.True(workspace.LeftDocument.IsDirty);
+            Assert.True(await window.Files.SaveAsync(ComparisonSide.Left));
+            var saved = await TextFileStore.OpenAsync(left);
+            Assert.Equal("new a\r\n", saved.Text);
+            Assert.Equal(TextFileEncoding.Utf16LittleEndian, saved.Encoding);
+            Assert.False(workspace.LeftDocument.IsDirty);
+            Assert.Null(interaction.Error);
+            await workspace.PendingComparison;
+        }
+        finally
+        {
+            window.Close();
+            Directory.Delete(directory, true);
+        }
+    });
+
+    [Fact]
     public Task ClipboardCommandsPreserveMixedEndingsAndAreUndoable() => RunStaAsync(async () =>
     {
         const string text = "a\r\nb\nc\rd\t👩‍💻\u2028";
@@ -63,7 +105,7 @@ public class PreviewTests
     public Task PreviewBindsManualComparisonAndFilters() => RunStaAsync(async () =>
     {
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -102,7 +144,7 @@ public class PreviewTests
     public Task FirstRunControlsAndExplicitCompareGuideTheUserToAChange() => RunStaAsync(async () =>
     {
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window, 864, 480);
@@ -156,7 +198,7 @@ public class PreviewTests
         const string left = "Meeting notes\r\nShip the colour update on Monday.\r\nKeep existing settings.\r\nRemove this sentence.\r\nEnd.\r\n";
         const string right = "Meeting notes\r\nShip the color update on Friday.\r\nKeep existing settings.\r\nEnd.\r\nAdd a follow-up reminder.\r\n";
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -226,7 +268,7 @@ public class PreviewTests
         string left = prefix + longPrefix + "old";
         string right = "extra\r\n" + prefix + longPrefix + "new";
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -272,7 +314,7 @@ public class PreviewTests
         const string left = "Title\u2028left colour\ncommon\nend\n";
         const string right = "Title\u2028right color\ncommon\nadded\nend\n";
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -334,7 +376,7 @@ public class PreviewTests
         const string left = "anchor\nend";
         const string right = "anchor\nextra\nend";
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero) { LiveComparison = false };
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -377,7 +419,7 @@ public class PreviewTests
         string left = string.Concat(Enumerable.Range(0, 400).Select(i => $"row {i}\n"));
         string right = string.Concat(Enumerable.Range(0, 80).Select(i => $"inserted {i}\n")) + left;
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -425,7 +467,7 @@ public class PreviewTests
     {
         string prefix = string.Concat(Enumerable.Range(0, 10_000).Select(i => $"row {i}\n"));
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -471,7 +513,7 @@ public class PreviewTests
         string right = string.Concat(Enumerable.Range(0, 600)
             .Select(i => i is 5 or 300 or 595 ? $"change {i}\n" : $"row {i}\n"));
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -510,7 +552,7 @@ public class PreviewTests
         const string left = "a\0b\ud800\nHebrew אבג and 😀";
         const string right = "a\0c\udc00\nHebrew אבג and 😀";
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -546,7 +588,7 @@ public class PreviewTests
         string left = string.Concat(Enumerable.Repeat("same old ", 3000));
         string right = string.Concat(Enumerable.Repeat("same new ", 3000));
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);
@@ -587,7 +629,7 @@ public class PreviewTests
     public Task RapidEditingFilterAndHighlightChangesLeaveOnlyTheFinalResult() => RunStaAsync(async () =>
     {
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.FromMilliseconds(20));
-        var window = new MainWindow(workspace);
+        var window = new MainWindow(workspace, new TestFileInteraction());
         try
         {
             await LayoutAsync(window);

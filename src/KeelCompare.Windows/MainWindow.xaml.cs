@@ -37,11 +37,12 @@ public partial class MainWindow : Window
     {
     }
 
-    internal MainWindow(WorkspaceViewModel workspace)
+    internal MainWindow(WorkspaceViewModel workspace, IFileInteraction? fileInteraction = null)
     {
         _workspace = workspace;
         InitializeComponent();
         DataContext = workspace;
+        InitializeFiles(fileInteraction);
         AutomationProperties.SetName(LeftEditor.TextArea, "Left text editor");
         AutomationProperties.SetName(RightEditor.TextArea, "Right text editor");
 
@@ -83,11 +84,11 @@ public partial class MainWindow : Window
         if (alignmentChanged && _reviewMode && ReviewList.Items.Count > 0)
             _reviewAnchorRow = ReviewList.FirstVisibleRow();
 
+        bool openedFile;
         _synchronizingEditors = true;
         try
         {
-            LeftEditor.ReplaceContents(_workspace.Inputs.LeftText);
-            RightEditor.ReplaceContents(_workspace.Inputs.RightText);
+            openedFile = SynchronizeFileContents();
             LeftEditor.ShowComparison(_workspace.Result, _workspace.SelectedChangeIndex, _workspace.InlineDetails, true);
             RightEditor.ShowComparison(_workspace.Result, _workspace.SelectedChangeIndex, _workspace.InlineDetails, false);
             ReviewList.Update(_workspace.Alignment, _workspace.InlineDetails, _workspace.SelectedChangeIndex);
@@ -100,6 +101,8 @@ public partial class MainWindow : Window
             _synchronizingEditors = false;
         }
 
+        if (openedFile && _reviewMode)
+            SetAlignedView(false);
         AlignedViewCheck.IsEnabled = _reviewMode || _workspace.HasResult;
         QueueVisibleDetails();
         if (_lastDetailLevel != _workspace.DetailLevel)
@@ -437,6 +440,15 @@ public partial class MainWindow : Window
 
     internal bool HandleShortcut(Key key, ModifierKeys modifiers)
     {
+        if (_files.IsBusy)
+        {
+            if (key != Key.Escape)
+                return false;
+            _files.Cancel();
+            return true;
+        }
+        if (HandleFileShortcut(key, modifiers))
+            return true;
         if (key == Key.F7 && modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
             Navigate(modifiers == ModifierKeys.None);
@@ -480,6 +492,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _closed = true;
+        _files.Changed -= OnFileStateChanged;
         _workspace.PropertyChanged -= OnWorkspaceChanged;
         LeftEditor.TextChanged -= OnTextChanged;
         RightEditor.TextChanged -= OnTextChanged;
