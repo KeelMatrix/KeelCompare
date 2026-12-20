@@ -100,7 +100,9 @@ public class PreviewTests
             window.RightEditor.InsertPlainText(right);
             await workspace.PendingComparison;
             await LayoutAsync(window);
+            await workspace.PendingDetails;
             Assert.Equal(new ChangeCounts(1, 1, 1), workspace.Counts);
+            Assert.Equal(new[] { 0, 1, 2 }, workspace.InlineDetails.Keys.Order());
             Assert.True(window.NextButton.IsEnabled);
             Assert.True(window.UndoLeftButton.IsEnabled);
             Assert.True(window.UndoRightButton.IsEnabled);
@@ -109,7 +111,7 @@ public class PreviewTests
             await workspace.PendingDetails;
             await LayoutAsync(window);
             Assert.Equal(0, workspace.SelectedChangeIndex);
-            Assert.NotNull(workspace.SelectedWords);
+            Assert.NotNull(workspace.SelectedDetails);
             Assert.Equal(left, window.LeftEditor.Text);
             Assert.Equal(right, window.RightEditor.Text);
             Assert.False(window.PreviousButton.IsEnabled);
@@ -200,6 +202,152 @@ public class PreviewTests
         }
     });
 
+    [Fact]
+    public Task AlignedReviewShowsGapsAndCopiesSelectedChangeInEitherDirection() => RunStaAsync(async () =>
+    {
+        const string left = "Title\u2028left colour\ncommon\nend\n";
+        const string right = "Title\u2028right color\ncommon\nadded\nend\n";
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window);
+            window.LeftEditor.InsertPlainText(left);
+            window.RightEditor.InsertPlainText(right);
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            window.SetAlignedView(true);
+            await LayoutAsync(window);
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+
+            Assert.Equal(5, window.ReviewList.Items.Count);
+            Assert.Equal(Visibility.Visible, window.ReviewSurface.Visibility);
+            Assert.Equal(Visibility.Collapsed, window.EditorSurface.Visibility);
+            Assert.Equal(-1, workspace.Alignment!.Rows[3].LeftLine);
+            Assert.Equal(3, workspace.Alignment.Rows[3].RightLine);
+            Assert.Equal(new[] { 0, 1 }, workspace.InlineDetails.Keys.Order());
+
+            var bitmap = Render(window);
+            Assert.True(ContainsColor(bitmap, 255, 235, 237));
+            Assert.True(ContainsColor(bitmap, 229, 246, 234));
+            Assert.True(ContainsColor(bitmap, 249, 180, 185));
+            SavePreviewIfRequested(bitmap, "KEELCOMPARE_ALIGNED_PREVIEW_PATH");
+
+            window.ReviewList.SelectedIndex = 1;
+            await workspace.PendingDetails;
+            Assert.Equal(0, workspace.SelectedChangeIndex);
+            Assert.True(window.CopyToLeftButton.IsEnabled);
+            Click(window.CopyToLeftButton);
+            await workspace.PendingComparison;
+            Assert.Equal("Title\u2028right color\ncommon\nend\n", window.LeftEditor.Text);
+            Assert.Equal(right, window.RightEditor.Text);
+            Assert.Equal(1, workspace.ChangeCount);
+            window.LeftEditor.Undo();
+            await workspace.PendingComparison;
+            Assert.Equal(left, window.LeftEditor.Text);
+
+            window.SetAlignedView(false);
+            await LayoutAsync(window);
+            Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
+            await workspace.PendingDetails;
+            Click(window.CopyToRightButton);
+            await workspace.PendingComparison;
+            Assert.Equal("Title\u2028left colour\ncommon\nadded\nend\n", window.RightEditor.Text);
+            window.RightEditor.Undo();
+            await workspace.PendingComparison;
+            Assert.Equal(right, window.RightEditor.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task ScrollLinkUsesAlignedRowsAndCanBeUnlocked() => RunStaAsync(async () =>
+    {
+        string left = string.Concat(Enumerable.Range(0, 400).Select(i => $"row {i}\n"));
+        string right = string.Concat(Enumerable.Range(0, 80).Select(i => $"inserted {i}\n")) + left;
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window);
+            window.LeftEditor.InsertPlainText(left);
+            window.RightEditor.InsertPlainText(right);
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            var alignment = workspace.Alignment!;
+
+            window.LeftEditor.ScrollToTopPosition(alignment.Left.Lines[100].Start);
+            await LayoutAsync(window);
+            Assert.True(window.RightEditor.TryGetTopPosition(out int rightOffset, out double rightWithin));
+            window.LeftEditor.TryGetTopPosition(out int sourceOffset, out double sourceWithin);
+            Assert.True(alignment.Right.Lines[180].Start == rightOffset,
+                $"Source {sourceOffset}/{sourceWithin}, expected {alignment.Right.Lines[180].Start}, actual {rightOffset}/{rightWithin}, Y {window.RightEditor.VerticalOffset}");
+
+            window.RightEditor.ScrollToTopPosition(alignment.Right.Lines[260].Start);
+            await LayoutAsync(window);
+            Assert.True(window.LeftEditor.TryGetTopPosition(out int leftOffset, out _));
+            Assert.Equal(alignment.Left.Lines[180].Start, leftOffset);
+
+            window.LinkScrollingCheck.IsChecked = false;
+            double previous = window.RightEditor.VerticalOffset;
+            window.LeftEditor.ScrollToTopPosition(alignment.Left.Lines[50].Start);
+            await LayoutAsync(window);
+            Assert.Equal(previous, window.RightEditor.VerticalOffset);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task ReviewVirtualizesLargeInputsAndUpdatesCharacterHighlights() => RunStaAsync(async () =>
+    {
+        string prefix = string.Concat(Enumerable.Range(0, 10_000).Select(i => $"row {i}\n"));
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window);
+            window.LeftEditor.InsertPlainText(prefix + "colour");
+            window.RightEditor.InsertPlainText(prefix + "color");
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            window.SetAlignedView(true);
+            await LayoutAsync(window);
+            Assert.Equal(10_001, window.ReviewList.Items.Count);
+            // Only a viewport's rows should have WPF containers.
+            Assert.Null(window.ReviewList.ItemContainerGenerator.ContainerFromIndex(5_000));
+
+            window.ReviewList.RevealRow(10_000);
+            await LayoutAsync(window);
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+            Assert.NotNull(window.ReviewList.ItemContainerGenerator.ContainerFromIndex(10_000));
+            Assert.Contains(0, workspace.InlineDetails.Keys);
+            Assert.Equal(-1, workspace.SelectedChangeIndex);
+
+            window.HighlightModeCombo.SetCurrentValue(Selector.SelectedItemProperty, InlineDetailLevel.Characters);
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+            var detail = Assert.Single(workspace.InlineDetails[0]);
+            Assert.Equal("u", leftSlice(detail));
+            Assert.Equal(0, detail.Right.Length);
+            Assert.True(ContainsColor(Render(window), 249, 180, 185));
+
+            string leftSlice(KeelCompare.Core.TextChange change) =>
+                workspace.Inputs.LeftText.Substring(change.Left.Start, change.Left.Length);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static void AssertVisible(ComparisonEditor editor, int offset)
     {
         var line = editor.Document.GetLineByOffset(offset);
@@ -258,9 +406,9 @@ public class PreviewTests
         return false;
     }
 
-    private static void SavePreviewIfRequested(BitmapSource bitmap)
+    private static void SavePreviewIfRequested(BitmapSource bitmap, string variable = "KEELCOMPARE_PREVIEW_PATH")
     {
-        string? path = Environment.GetEnvironmentVariable("KEELCOMPARE_PREVIEW_PATH");
+        string? path = Environment.GetEnvironmentVariable(variable);
         if (string.IsNullOrWhiteSpace(path))
             return;
         var encoder = new PngBitmapEncoder();
