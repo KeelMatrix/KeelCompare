@@ -30,7 +30,7 @@ Use `result.Status` to distinguish `Identical`, `EqualWithFilters` and `Differen
 
 The application builds a `LineAlignment` from each current result using `TextLineIndex`, which recognizes the engine's physical line separators. Alignment rows retain the original line indices and have explicit gaps where a line is missing. The review renders only realized rows and requests inline details for the visible changes and the active block.
 
-`ChangeTransfer` creates a single destination edit using the original offsets. In exact mode it copies the source block's text verbatim. When blank lines are ignored, it copies visible source lines and retains destination blank lines. If a copied final line has no terminator, trailing ignored blanks may move before it so that it remains unterminated. A blank line's terminator may also be extended where necessary to prevent adjacent CR and LF characters from merging into a different visible terminator.
+`ChangeTransfer` creates a single destination edit using the original offsets. In exact mode it copies the source block's text verbatim. When blank lines are ignored, it copies visible source lines and retains destination blank lines. If a copied final line has no terminator, trailing ignored blanks may move before it so that it remains unterminated. A blank line's terminator may also be extended where necessary to prevent adjacent CR and LF characters from merging into a different visible terminator. Ignoring line-ending style also permits this boundary adjustment when blank lines are significant, preserving the number of physical lines.
 
 ## Comparison rules
 
@@ -55,4 +55,4 @@ Run the local workload suite with
 dotnet run --project bench -c Release
 ```
 
-The table reports median elapsed time and current-thread managed allocation over seven warmed runs. It excludes input generation. The first four cases compare lines only. The remaining cases request every word and character change. Allocation measures bytes allocated during a call. Peak process memory is a separate metric.
+The table reports median elapsed time and current-thread managed allocation over seven warmed runs. It excludes input generation. Cases labeled alignment include construction of the portable row map. Cases labeled all levels request every word and character change. Allocation measures bytes allocated during a call. Peak process memory is a separate metric.

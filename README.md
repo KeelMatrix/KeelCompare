@@ -33,11 +33,11 @@ dotnet run --project src/KeelCompare.Windows -c Release
 ## Using the Windows preview
 
 1. Type or paste text into the two panes. Each pane has its own undo and redo history. Swap exchanges the texts and Clear empties one pane.
-2. Live compare runs after a 300 ms pause in editing. Turn it off for manual comparison. Compare now runs immediately, and Cancel stops pending work.
+2. Live compare runs after a 300 ms pause in editing. Turn it off for manual comparison. Compare now starts a pending comparison immediately, reuses current results, and selects or reveals a change when one is available. Cancel stops pending work.
 3. Choose the filters you need. Reset filters restores exact comparison. Status and counts describe changed blocks.
-4. Use Previous and Next to inspect a change. Visible changes have word highlights by default. The Highlights selector switches between words, characters and lines. Character highlights follow complete Unicode text elements.
-5. Link scrolling keeps the editors near corresponding lines when the comparison is current. Turn it off to scroll independently. Aligned review displays matching lines in shared rows, with gaps for additions and removals. Select a changed row or navigate with the same Previous and Next controls, then return to the editors to type.
-6. Use Copy to left or Copy to right to take the selected block from the opposite pane. Each transfer refreshes the comparison immediately and can be undone in the destination pane. With Ignore blank lines enabled, the transfer retains destination blank lines and copies the source's visible lines.
+4. Click a change marker beside an editor or use Previous and Next to inspect a change. Visible changes have word highlights by default. The Highlights selector switches between words, characters and lines. Character highlights follow complete Unicode text elements.
+5. Link scrolling keeps the editors near corresponding lines when the comparison is current. Turn it off to scroll independently. Aligned review becomes available when a comparison completes and displays matching lines in shared rows, with gaps for additions and removals. Select a changed row or navigate with the same Previous and Next controls, then return to the editors to type.
+6. Use Copy to left or Copy to right to take the selected block from the opposite pane. When the source has no corresponding lines, the action is labeled Remove left block or Remove right block. Each transfer refreshes the comparison immediately and can be undone in the destination pane. With Ignore blank lines enabled, the transfer retains destination blank lines and copies the source's visible lines.
 
 | Shortcut | Action |
 | --- | --- |
