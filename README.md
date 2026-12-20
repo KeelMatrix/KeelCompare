@@ -1,6 +1,16 @@
 # KeelCompare
 
+![Bosun the walrus, KeelCompare, and the tagline Two texts. Clear differences.](assets/branding/readme-banner.png)
+
 KeelMatrix’s Windows-first desktop app for comparing any two texts locally. No Git repository required.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/keelcompare-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/keelcompare-light.png">
+  <img src="docs/images/keelcompare-light.png" alt="KeelCompare comparing two documents side by side, with word-level highlights, added and removed lines, and Bosun in the toolbar.">
+</picture>
+
+[Light mode](docs/images/keelcompare-light.png) · [Dark mode](docs/images/keelcompare-dark.png)
 
 **Current status.** The Windows preview includes editable panes, live and manual comparison, filters, linked scrolling, an aligned review, inline highlights, undoable change transfers, file workflows, report export, find and text display controls. Light, dark and Windows high-contrast palettes are supported. Everything is processed locally. See the [development plan](docs/ROADMAP.md) for upcoming features.
 
