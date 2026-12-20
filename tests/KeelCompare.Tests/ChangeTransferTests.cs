@@ -40,6 +40,18 @@ public class ChangeTransferTests
         Assert.Equal(ComparisonStatus.EqualWithFilters, _comparer.Compare(source, merged, options).Status);
     }
 
+    [Fact]
+    public void IgnoringEndingStyleDoesNotLoseAnInsertedBlankLineAfterLoneCr()
+    {
+        var options = new ComparisonOptions(IgnoreLineEndings: true);
+        const string source = "a\n\nb\n";
+        const string target = "a\rb\n";
+        var alignment = LineAlignment.Create(_comparer.Compare(source, target, options));
+        Assert.Single(alignment.Comparison.Changes);
+        string merged = ChangeTransfer.Create(alignment, 0, ComparisonSide.Right).Apply(target);
+        Assert.Empty(_comparer.Compare(source, merged, options).Changes);
+    }
+
     [Theory]
     [InlineData("new", "old\n\n", "\nnew")]
     [InlineData("new", "old\n \t", " \t\nnew")]

@@ -27,9 +27,30 @@ public static class ChangeTransfer
         var targetRange = toLeft ? change.Left : change.Right;
 
         if (!comparison.Options.IgnoreBlankLines)
-            return new TextEdit(targetRange.Text, source.Text.Substring(sourceRange.Text.Start, sourceRange.Text.Length));
+        {
+            string replacement = source.Text.Substring(sourceRange.Text.Start, sourceRange.Text.Length);
+            if (comparison.Options.IgnoreLineEndings)
+                replacement = ProtectLineBoundaries(target.Text, targetRange.Text, replacement);
+            return new TextEdit(targetRange.Text, replacement);
+        }
 
         return TransferIgnoringBlanks(source, sourceRange, target, targetRange);
+    }
+
+    private static string ProtectLineBoundaries(string target, TextRange range, string replacement)
+    {
+        char previous = range.Start > 0 ? target[range.Start - 1] : '\0';
+        // A copied LF-only line must remain a separate physical line after a
+        // preceding lone CR. Using CRLF for that line preserves the comparison.
+        if (previous == '\r' && replacement.Length > 0 && replacement[0] == '\n')
+            replacement = "\r" + replacement;
+
+        // The same boundary can arise after a replacement or deletion.
+        char final = replacement.Length > 0 ? replacement[^1] : previous;
+        if (final == '\r' && range.End < target.Length && target[range.End] == '\n')
+            replacement += "\r";
+
+        return replacement;
     }
 
     private static TextEdit TransferIgnoringBlanks(TextLineIndex source, LineRange sourceRange,
