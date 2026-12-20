@@ -11,13 +11,29 @@ public enum ComparisonStatus
 
 public sealed class ComparisonResult
 {
+    internal string Left { get; }
+    internal string Right { get; }
+    internal ComparisonOptions Options { get; }
     public ComparisonStatus Status { get; }
     public ImmutableArray<LineChange> Changes { get; }
 
-    internal ComparisonResult(ComparisonStatus status, ImmutableArray<LineChange> changes)
+    internal ComparisonResult(string left, string right, ComparisonOptions options,
+        ComparisonStatus status, ImmutableArray<LineChange> changes)
     {
+        Left = left;
+        Right = right;
+        Options = options;
         Status = status;
         Changes = changes;
+    }
+
+    /// <summary>Aligns words only in the requested changed block. Ranges are document-relative.</summary>
+    public WordComparison CompareWords(int lineChangeIndex, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfNegative(lineChangeIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lineChangeIndex, Changes.Length);
+        return new WordComparison(this, Changes[lineChangeIndex], cancellationToken);
     }
 }
 
@@ -33,7 +49,7 @@ public sealed class TextComparer : ITextComparer
         cancellationToken.ThrowIfCancellationRequested();
 
         if (string.Equals(left, right, StringComparison.Ordinal))
-            return new ComparisonResult(ComparisonStatus.Identical, []);
+            return new ComparisonResult(left, right, options, ComparisonStatus.Identical, []);
 
         var a = new LineSequence(left, options, cancellationToken);
         var b = new LineSequence(right, options, cancellationToken);
@@ -46,6 +62,6 @@ public sealed class TextComparer : ITextComparer
         }
 
         var status = changes.Count == 0 ? ComparisonStatus.EqualWithFilters : ComparisonStatus.Different;
-        return new ComparisonResult(status, changes.MoveToImmutable());
+        return new ComparisonResult(left, right, options, status, changes.MoveToImmutable());
     }
 }

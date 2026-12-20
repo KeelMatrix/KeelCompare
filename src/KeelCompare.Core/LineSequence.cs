@@ -6,6 +6,8 @@ internal readonly record struct SourceLine(int Number, int Start, int ContentEnd
 {
     private static readonly SearchValues<char> Breaks = SearchValues.Create("\r\n\u0085\u2028\u2029");
 
+    public static bool IsBreak(char value) => Breaks.Contains(value);
+
     public int EndingStart(string text)
     {
         if (End == ContentEnd || !Breaks.Contains(text[End - 1]))
