@@ -62,7 +62,7 @@ public class WorkspaceViewModelTests
         workspace.SetTexts("b", "b");
 
         Assert.Null(workspace.Result);
-        Assert.Null(workspace.SelectedWords);
+        Assert.Null(workspace.SelectedDetails);
         Assert.Null(workspace.SelectedChange);
         Assert.False(workspace.CanGoNext);
         Assert.False(workspace.CanGoPrevious);
@@ -218,7 +218,7 @@ public class WorkspaceViewModelTests
         Assert.True(workspace.MovePrevious());
         await workspace.PendingDetails;
         Assert.Equal("2 of 3", workspace.NavigationText);
-        Assert.NotNull(workspace.SelectedWords);
+        Assert.NotNull(workspace.SelectedDetails);
     }
 
     [Fact]
@@ -231,9 +231,81 @@ public class WorkspaceViewModelTests
         Assert.True(workspace.MovePrevious());
         Assert.Equal(1, workspace.SelectedChangeIndex);
         await workspace.PendingDetails;
-        var word = Assert.Single(workspace.SelectedWords!.Changes);
+        var word = Assert.Single(workspace.SelectedDetails!.Value);
         Assert.Equal("b", workspace.Inputs.LeftText.Substring(word.Left.Start, word.Left.Length));
         Assert.Equal("y", workspace.Inputs.RightText.Substring(word.Right.Start, word.Right.Length));
+    }
+
+    [Fact]
+    public async Task VisibleDetailsRetainOnlyTheViewportAndSelectedChange()
+    {
+        using var workspace = CreateWorkspace();
+        workspace.SetTexts("colour\none\nold\ntwo\nred\nthree\nleft",
+            "color\none\nnew\ntwo\nblue\nthree\nright");
+        await workspace.PendingComparison;
+        var result = workspace.Result!;
+        Assert.Equal(4, workspace.ChangeCount);
+        Assert.NotNull(workspace.Alignment);
+
+        workspace.RequestVisibleDetails(result, [2, 0, 2, 99]);
+        await workspace.PendingDetails;
+        Assert.Equal(new[] { 0, 2 }, workspace.InlineDetails.Keys.Order());
+        Assert.True(workspace.SelectChange(1));
+        await workspace.PendingDetails;
+        Assert.Equal(new[] { 0, 1, 2 }, workspace.InlineDetails.Keys.Order());
+
+        workspace.RequestVisibleDetails(result, [3]);
+        await workspace.PendingDetails;
+        Assert.Equal(new[] { 1, 3 }, workspace.InlineDetails.Keys.Order());
+        workspace.DetailLevel = InlineDetailLevel.Lines;
+        Assert.Empty(workspace.InlineDetails);
+        Assert.Equal(1, workspace.SelectedChangeIndex);
+        workspace.DetailLevel = InlineDetailLevel.Words;
+        await workspace.PendingDetails;
+        Assert.Equal(new[] { 1, 3 }, workspace.InlineDetails.Keys.Order());
+    }
+
+    [Fact]
+    public async Task CharacterModeRefinesVisibleWordChangesWithoutSplittingEmoji()
+    {
+        using var workspace = CreateWorkspace();
+        const string left = "prefix\n👩🏽‍💻 colour\n";
+        const string right = "prefix\n👨🏽‍💻 color\n";
+        workspace.SetTexts(left, right);
+        await workspace.PendingComparison;
+        workspace.RequestVisibleDetails(workspace.Result!, [0]);
+        await workspace.PendingDetails;
+        Assert.Contains(workspace.InlineDetails[0], c => left.Substring(c.Left.Start, c.Left.Length) == "colour");
+
+        workspace.DetailLevel = InlineDetailLevel.Characters;
+        await workspace.PendingDetails;
+        Assert.Contains(workspace.InlineDetails[0], c => left.Substring(c.Left.Start, c.Left.Length) == "👩🏽‍💻");
+        Assert.Contains(workspace.InlineDetails[0], c => left.Substring(c.Left.Start, c.Left.Length) == "u" &&
+            c.Right.Length == 0);
+    }
+
+    [Fact]
+    public async Task StaleVisibleRequestsAndTransfersAreRejectedWhenInputsChange()
+    {
+        using var workspace = CreateWorkspace();
+        workspace.SetTexts("old", "new");
+        await workspace.PendingComparison;
+        var result = workspace.Result!;
+        Assert.Null(workspace.PlanSelectedTransfer(ComparisonSide.Right));
+        Assert.True(workspace.MoveNext());
+        var edit = workspace.PlanSelectedTransfer(ComparisonSide.Right);
+        Assert.Equal("old", edit!.Value.Apply(workspace.Inputs.RightText));
+
+        workspace.RequestVisibleDetails(result, [0]);
+        var detailWork = workspace.PendingDetails;
+        workspace.LiveComparison = false;
+        workspace.SetTexts("fresh", "new");
+        workspace.RequestVisibleDetails(result, [0]);
+        await detailWork;
+
+        Assert.Null(workspace.Alignment);
+        Assert.Empty(workspace.InlineDetails);
+        Assert.Null(workspace.PlanSelectedTransfer(ComparisonSide.Left));
     }
 
     [Fact]

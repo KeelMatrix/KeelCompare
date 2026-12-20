@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.ComponentModel;
 using KeelCompare.Core;
 
@@ -12,6 +13,8 @@ public enum ComparisonActivity
     Complete,
     Failed
 }
+
+public enum InlineDetailLevel { Words, Characters, Lines }
 
 /// <summary>Counts changed blocks, each of which may contain several lines.</summary>
 public readonly record struct ChangeCounts(int Added, int Removed, int Replaced)
@@ -44,6 +47,9 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     private readonly TimeSpan _debounce;
     private CancellationTokenSource? _comparisonCancellation;
     private CancellationTokenSource? _detailCancellation;
+    private ImmutableArray<int> _visibleChanges = [];
+    private ImmutableArray<int> _requestedChanges = [];
+    private InlineDetailLevel _detailLevel = InlineDetailLevel.Words;
     private bool _liveComparison = true;
     private bool _disposed;
 
@@ -60,13 +66,35 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     public WorkspaceState Inputs { get; private set; } = new();
     public ComparisonActivity Activity { get; private set; }
     public ComparisonResult? Result { get; private set; }
+    public LineAlignment? Alignment { get; private set; }
     public ChangeCounts Counts { get; private set; }
     public int SelectedChangeIndex { get; private set; } = -1;
-    public WordComparison? SelectedWords { get; private set; }
-    public bool IsLoadingWords { get; private set; }
-    public bool WordDetailFailed { get; private set; }
+    public ImmutableDictionary<int, ImmutableArray<TextChange>> InlineDetails { get; private set; } =
+        ImmutableDictionary<int, ImmutableArray<TextChange>>.Empty;
+    public ImmutableArray<TextChange>? SelectedDetails =>
+        InlineDetails.TryGetValue(SelectedChangeIndex, out var details) ? details : null;
+    public bool IsLoadingDetails { get; private set; }
+    public bool DetailFailed { get; private set; }
     public Task PendingComparison { get; private set; } = Task.CompletedTask;
     public Task PendingDetails { get; private set; } = Task.CompletedTask;
+
+    public InlineDetailLevel DetailLevel
+    {
+        get => _detailLevel;
+        set
+        {
+            if (_detailLevel == value || _disposed)
+                return;
+
+            _detailLevel = value;
+            CancelDetailWork();
+            _requestedChanges = [];
+            InlineDetails = ImmutableDictionary<int, ImmutableArray<TextChange>>.Empty;
+            RefreshDetails();
+        }
+    }
+
+    public IReadOnlyList<InlineDetailLevel> DetailLevels { get; } = Enum.GetValues<InlineDetailLevel>();
 
     public bool LiveComparison
     {
@@ -121,6 +149,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     public bool HasResult => Result is not null;
     public int ChangeCount => Result?.Changes.Length ?? 0;
     public LineChange? SelectedChange => SelectedChangeIndex >= 0 ? Result!.Changes[SelectedChangeIndex] : null;
+    public bool HasSelectedChange => SelectedChangeIndex >= 0;
     public bool CanGoPrevious => ChangeCount > 0 && SelectedChangeIndex != 0;
     public bool CanGoNext => SelectedChangeIndex < ChangeCount - 1;
 
@@ -143,10 +172,19 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         ? $"{SelectedChangeIndex + 1:N0} of {ChangeCount:N0}"
         : ChangeCount > 0 ? $"{ChangeCount:N0} total" : "0 changes";
 
-    public string DetailText => SelectedChange is { } change
-        ? KindDescription(change) + (IsLoadingWords ? " · Finding word changes…"
-            : WordDetailFailed ? " · Word detail unavailable" : " · Word changes highlighted")
-        : ChangeCount > 0 ? "Choose Next or Previous to inspect a change" : string.Empty;
+    public string DetailText
+    {
+        get
+        {
+            if (SelectedChange is not { } change)
+                return ChangeCount > 0 ? "Select a change to inspect or copy it" : string.Empty;
+
+            string detail = DetailLevel == InlineDetailLevel.Lines ? "Line highlights"
+                : SelectedDetails.HasValue ? $"{DetailLevel} highlighted"
+                : DetailFailed ? "Inline detail unavailable" : "Finding inline changes…";
+            return $"{KindDescription(change)} · {detail}";
+        }
+    }
 
     private static string KindDescription(LineChange change) =>
         change.Left.Count == 0 ? "Addition" : change.Right.Count == 0 ? "Removal" : "Replacement";
@@ -207,19 +245,59 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     public bool MovePrevious() => CanGoPrevious &&
         SelectChange(SelectedChangeIndex < 0 ? ChangeCount - 1 : SelectedChangeIndex - 1);
 
-    private bool SelectChange(int index)
+    public bool SelectChange(int index)
     {
-        if (_disposed || Result is not { } result)
+        if (_disposed || index < 0 || index >= ChangeCount || index == SelectedChangeIndex)
             return false;
 
-        InvalidateDetail();
         SelectedChangeIndex = index;
-        IsLoadingWords = true;
-        var cancellation = new CancellationTokenSource();
-        _detailCancellation = cancellation;
-        Notify();
-        PendingDetails = LoadDetailsAsync(result, index, cancellation);
+        RefreshDetails();
         return true;
+    }
+
+    public TextEdit? PlanSelectedTransfer(ComparisonSide destination) =>
+        Alignment is { } alignment && HasSelectedChange
+            ? ChangeTransfer.Create(alignment, SelectedChangeIndex, destination)
+            : null;
+
+    public void RequestVisibleDetails(ComparisonResult comparison, IEnumerable<int> visibleChanges)
+    {
+        if (_disposed || Result != comparison)
+            return;
+
+        var requested = visibleChanges.Where(index => index >= 0 && index < ChangeCount)
+            .Distinct().Order().ToImmutableArray();
+        if (_visibleChanges.AsSpan().SequenceEqual(requested.AsSpan()))
+            return;
+
+        _visibleChanges = requested;
+        RefreshDetails();
+    }
+
+    private void RefreshDetails()
+    {
+        var requested = DetailLevel == InlineDetailLevel.Lines || Result is null ? []
+            : HasSelectedChange ? _visibleChanges.Add(SelectedChangeIndex).Distinct().Order().ToImmutableArray()
+            : _visibleChanges;
+        if (_requestedChanges.AsSpan().SequenceEqual(requested.AsSpan()))
+        {
+            Notify();
+            return;
+        }
+
+        CancelDetailWork();
+        _requestedChanges = requested;
+        var wanted = requested.ToHashSet();
+        InlineDetails = InlineDetails.RemoveRange(InlineDetails.Keys.Where(index => !wanted.Contains(index)));
+        var missing = requested.Where(index => !InlineDetails.ContainsKey(index)).ToImmutableArray();
+        if (missing.Length > 0 && Result is { } result)
+        {
+            IsLoadingDetails = true;
+            var cancellation = new CancellationTokenSource();
+            _detailCancellation = cancellation;
+            PendingDetails = LoadDetailsAsync(result, missing, SelectedChangeIndex, DetailLevel, cancellation);
+        }
+        Notify();
     }
 
     private void StartComparison(TimeSpan delay)
@@ -245,16 +323,17 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
 
             Activity = ComparisonActivity.Comparing;
             Notify();
-            var (result, counts) = await Task.Run(() =>
+            var (result, counts, alignment) = await Task.Run(() =>
             {
                 var comparison = _comparer.Compare(snapshot.LeftText, snapshot.RightText, snapshot.Options, token);
-                return (comparison, ChangeCounts.From(comparison, token));
+                return (comparison, ChangeCounts.From(comparison, token), LineAlignment.Create(comparison, token));
             }, token);
 
             if (_comparisonCancellation != cancellation)
                 return;
 
             Result = result;
+            Alignment = alignment;
             Counts = counts;
             Activity = ComparisonActivity.Complete;
             Notify();
@@ -267,6 +346,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
             if (_comparisonCancellation == cancellation)
             {
                 Result = null;
+                Alignment = null;
                 Counts = default;
                 Activity = ComparisonActivity.Failed;
                 Notify();
@@ -280,14 +360,34 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private async Task LoadDetailsAsync(ComparisonResult result, int index, CancellationTokenSource cancellation)
+    private async Task LoadDetailsAsync(ComparisonResult result, ImmutableArray<int> missing, int selected,
+        InlineDetailLevel level, CancellationTokenSource cancellation)
     {
         var token = cancellation.Token;
         try
         {
-            var words = await Task.Run(() => result.CompareWords(index, token), token);
+            if (missing.Contains(selected))
+            {
+                var detail = await Task.Run(() => CompareInline(result, selected, level, token), token);
+                if (_detailCancellation != cancellation)
+                    return;
+                InlineDetails = InlineDetails.SetItem(selected, detail);
+                missing = missing.Remove(selected);
+                Notify();
+            }
+
+            var visibleDetails = await Task.Run(() =>
+            {
+                var details = ImmutableDictionary.CreateBuilder<int, ImmutableArray<TextChange>>();
+                foreach (int index in missing)
+                {
+                    token.ThrowIfCancellationRequested();
+                    details.Add(index, CompareInline(result, index, level, token));
+                }
+                return details.ToImmutable();
+            }, token);
             if (_detailCancellation == cancellation)
-                SelectedWords = words;
+                InlineDetails = InlineDetails.SetItems(visibleDetails);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -295,18 +395,34 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception)
         {
             if (_detailCancellation == cancellation)
-                WordDetailFailed = true;
+                DetailFailed = true;
         }
         finally
         {
             if (_detailCancellation == cancellation)
             {
                 _detailCancellation = null;
-                IsLoadingWords = false;
+                IsLoadingDetails = false;
                 Notify();
             }
             cancellation.Dispose();
         }
+    }
+
+    private static ImmutableArray<TextChange> CompareInline(ComparisonResult result, int index,
+        InlineDetailLevel level, CancellationToken token)
+    {
+        var words = result.CompareWords(index, token);
+        if (level == InlineDetailLevel.Words)
+            return words.Changes;
+
+        var characters = ImmutableArray.CreateBuilder<TextChange>();
+        for (int i = 0; i < words.Changes.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            characters.AddRange(words.CompareCharacters(i, token));
+        }
+        return characters.DrainToImmutable();
     }
 
     private void InvalidateResult(ComparisonActivity activity)
@@ -317,20 +433,28 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         PendingComparison = Task.CompletedTask;
         InvalidateDetail();
         Result = null;
+        Alignment = null;
         Counts = default;
         Activity = activity;
     }
 
     private void InvalidateDetail()
     {
+        CancelDetailWork();
+        _visibleChanges = [];
+        _requestedChanges = [];
+        SelectedChangeIndex = -1;
+        InlineDetails = ImmutableDictionary<int, ImmutableArray<TextChange>>.Empty;
+    }
+
+    private void CancelDetailWork()
+    {
         var cancellation = _detailCancellation;
         _detailCancellation = null;
         cancellation?.Cancel();
         PendingDetails = Task.CompletedTask;
-        SelectedChangeIndex = -1;
-        SelectedWords = null;
-        IsLoadingWords = false;
-        WordDetailFailed = false;
+        IsLoadingDetails = false;
+        DetailFailed = false;
     }
 
     private void Notify() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
