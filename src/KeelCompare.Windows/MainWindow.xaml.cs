@@ -15,12 +15,15 @@ public partial class MainWindow : Window
     private readonly WorkspaceViewModel _workspace;
     private bool _synchronizingEditors;
     private string _lastStatus = string.Empty;
+    private string _lastNavigation = string.Empty;
     private bool _closed;
     private bool _reviewMode;
     private bool _visibleDetailsQueued;
     private bool _scrollLinkQueued;
     private bool _scrollSuppressed;
     private int _scrollSuppressionVersion;
+    private ComparisonEditor? _linkedTarget;
+    private int _linkedTargetVersion;
     private ComparisonEditor? _scrollSource;
     private double _leftVerticalOffset;
     private double _rightVerticalOffset;
@@ -28,6 +31,7 @@ public partial class MainWindow : Window
     private int _reviewAnchorRow;
     private (ComparisonResult Result, int Index)? _pendingReveal;
     private InlineDetailLevel _lastDetailLevel = InlineDetailLevel.Words;
+    private int _compareInspectionVersion;
 
     public MainWindow() : this(new WorkspaceViewModel(new TextComparer()))
     {
@@ -43,10 +47,18 @@ public partial class MainWindow : Window
 
         LeftEditor.TextChanged += OnTextChanged;
         RightEditor.TextChanged += OnTextChanged;
+        LeftEditor.ChangeMarkerSelected += OnChangeMarkerSelected;
+        RightEditor.ChangeMarkerSelected += OnChangeMarkerSelected;
         LeftEditor.TextArea.TextView.VisualLinesChanged += OnVisibleLinesChanged;
         RightEditor.TextArea.TextView.VisualLinesChanged += OnVisibleLinesChanged;
         LeftEditor.TextArea.TextView.ScrollOffsetChanged += (_, _) => OnEditorScroll(LeftEditor);
         RightEditor.TextArea.TextView.ScrollOffsetChanged += (_, _) => OnEditorScroll(RightEditor);
+        LeftEditor.PreviewMouseDown += (_, _) => OnEditorInteraction(LeftEditor);
+        RightEditor.PreviewMouseDown += (_, _) => OnEditorInteraction(RightEditor);
+        LeftEditor.PreviewMouseWheel += (_, _) => OnEditorInteraction(LeftEditor);
+        RightEditor.PreviewMouseWheel += (_, _) => OnEditorInteraction(RightEditor);
+        LeftEditor.PreviewKeyDown += (_, _) => OnEditorInteraction(LeftEditor);
+        RightEditor.PreviewKeyDown += (_, _) => OnEditorInteraction(RightEditor);
         ReviewList.SelectionChanged += OnReviewSelectionChanged;
         ReviewList.ItemContainerGenerator.StatusChanged += OnVisibleLinesChanged;
         ReviewList.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnReviewScrolled));
@@ -88,6 +100,7 @@ public partial class MainWindow : Window
             _synchronizingEditors = false;
         }
 
+        AlignedViewCheck.IsEnabled = _reviewMode || _workspace.HasResult;
         QueueVisibleDetails();
         if (_lastDetailLevel != _workspace.DetailLevel)
         {
@@ -100,16 +113,42 @@ public partial class MainWindow : Window
         if (alignmentChanged && !_reviewMode && _displayedAlignment is not null && LinkScrollingCheck.IsChecked == true)
             QueueScrollLink(RightEditor.IsKeyboardFocusWithin ? RightEditor : LeftEditor);
 
-        if (_lastStatus != _workspace.StatusText)
+        AnnounceChange(ComparisonStatusText, _workspace.StatusText, ref _lastStatus);
+        AnnounceChange(NavigationStatusText, _workspace.NavigationText, ref _lastNavigation);
+    }
+
+    private void AnnounceChange(TextBlock textBlock, string text, ref string previous)
+    {
+        if (text == previous)
+            return;
+        previous = text;
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
         {
-            _lastStatus = _workspace.StatusText;
-            if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
-                UIElementAutomationPeer.CreatePeerForElement(ComparisonStatusText)?
-                    .RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+            {
+                if (!_closed && textBlock.Text == text)
+                    UIElementAutomationPeer.CreatePeerForElement(textBlock)?
+                        .RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }));
         }
     }
 
-    private void OnCompare(object sender, RoutedEventArgs e) => _ = _workspace.CompareNowAsync();
+    private void OnCompare(object sender, RoutedEventArgs e) => _ = CompareAndInspectAsync();
+
+    private async Task CompareAndInspectAsync()
+    {
+        int request = ++_compareInspectionVersion;
+        var snapshot = _workspace.Inputs;
+        await _workspace.CompareNowAsync();
+        if (_closed || request != _compareInspectionVersion || !ReferenceEquals(snapshot, _workspace.Inputs) ||
+            _workspace.Result is not { Changes.Length: > 0 })
+            return;
+
+        if (!_workspace.HasSelectedChange)
+            _workspace.SelectChange(0);
+        RevealSelection();
+    }
+
     private void OnCancel(object sender, RoutedEventArgs e) => _workspace.CancelComparison();
     private void OnSwap(object sender, RoutedEventArgs e) => _workspace.SwapTexts();
     private void OnClearLeft(object sender, RoutedEventArgs e)
@@ -130,7 +169,19 @@ public partial class MainWindow : Window
     private void Navigate(bool forward)
     {
         bool moved = forward ? _workspace.MoveNext() : _workspace.MovePrevious();
-        if (!moved || _workspace.SelectedChange is not { } block)
+        if (moved)
+            RevealSelection();
+    }
+
+    private void OnChangeMarkerSelected(int index)
+    {
+        if (_workspace.SelectChange(index) || _workspace.SelectedChangeIndex == index)
+            RevealSelection();
+    }
+
+    private void RevealSelection()
+    {
+        if (_workspace.SelectedChange is not { } block)
             return;
 
         if (_reviewMode)
@@ -218,8 +269,25 @@ public partial class MainWindow : Window
         else
             _rightVerticalOffset = current;
 
-        if (Math.Abs(current - previous) > 0.01 && !_scrollSuppressed && !_synchronizingEditors)
+        if (Math.Abs(current - previous) > 0.01 && !_scrollSuppressed && !_synchronizingEditors && editor != _linkedTarget)
             QueueScrollLink(editor);
+    }
+
+    private void OnEditorInteraction(ComparisonEditor editor)
+    {
+        // Explicit user input takes precedence over a pending programmatic
+        // reveal or a scroll update being applied to this editor.
+        _pendingReveal = null;
+        if (_linkedTarget == editor)
+        {
+            _linkedTarget = null;
+            _linkedTargetVersion++;
+        }
+        if (_scrollSuppressed)
+        {
+            _scrollSuppressed = false;
+            _scrollSuppressionVersion++;
+        }
     }
 
     private void OnLinkScrollingChanged(object sender, RoutedEventArgs e)
@@ -230,7 +298,7 @@ public partial class MainWindow : Window
 
     private void QueueScrollLink(ComparisonEditor source)
     {
-        if (_closed || _reviewMode || _scrollSuppressed || LinkScrollingCheck.IsChecked != true)
+        if (_closed || _reviewMode || _scrollSuppressed || source == _linkedTarget || LinkScrollingCheck.IsChecked != true)
             return;
         _scrollSource = source;
         if (_scrollLinkQueued)
@@ -245,19 +313,36 @@ public partial class MainWindow : Window
         var source = _scrollSource;
         _scrollSource = null;
         if (_closed || _reviewMode || _scrollSuppressed || LinkScrollingCheck.IsChecked != true ||
-            source is null || _workspace.Alignment is not { } alignment ||
+            source is null || source == _linkedTarget || _workspace.Alignment is not { } alignment ||
             !source.TryGetTopPosition(out int offset, out double withinLine))
             return;
 
         bool left = source == LeftEditor;
         int targetOffset = alignment.MapOffset(left ? ComparisonSide.Left : ComparisonSide.Right, offset);
-        WithoutScrollLink(() => (left ? RightEditor : LeftEditor).ScrollToTopPosition(targetOffset, withinLine));
+        var target = left ? RightEditor : LeftEditor;
+        int version = ++_linkedTargetVersion;
+        _linkedTarget = target;
+        try
+        {
+            target.ScrollToTopPosition(targetOffset, withinLine);
+        }
+        finally
+        {
+            // Suppress feedback from the destination while allowing another
+            // scroll from the initiating pane to be coalesced and applied.
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                if (_linkedTargetVersion == version)
+                    _linkedTarget = null;
+            }));
+        }
     }
 
     private void WithoutScrollLink(Action action)
     {
         int version = ++_scrollSuppressionVersion;
         _scrollSuppressed = true;
+        _scrollSource = null;
         try { action(); }
         finally
         {
@@ -273,6 +358,11 @@ public partial class MainWindow : Window
 
     internal void SetAlignedView(bool review)
     {
+        if (review && !_workspace.HasResult)
+        {
+            AlignedViewCheck.IsChecked = _reviewMode;
+            return;
+        }
         if (_reviewMode == review)
             return;
 
@@ -292,6 +382,7 @@ public partial class MainWindow : Window
         EditorSurface.Visibility = review ? Visibility.Collapsed : Visibility.Visible;
         ReviewSurface.Visibility = review ? Visibility.Visible : Visibility.Collapsed;
         LinkScrollingCheck.IsEnabled = !review;
+        AlignedViewCheck.IsEnabled = review || _workspace.HasResult;
         _pendingReveal = null;
         if (review)
         {
@@ -352,7 +443,7 @@ public partial class MainWindow : Window
         }
         else if (key == Key.Enter && modifiers == ModifierKeys.Control)
         {
-            _ = _workspace.CompareNowAsync();
+            _ = CompareAndInspectAsync();
         }
         else if (key == Key.F6 && modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
@@ -392,6 +483,8 @@ public partial class MainWindow : Window
         _workspace.PropertyChanged -= OnWorkspaceChanged;
         LeftEditor.TextChanged -= OnTextChanged;
         RightEditor.TextChanged -= OnTextChanged;
+        LeftEditor.ChangeMarkerSelected -= OnChangeMarkerSelected;
+        RightEditor.ChangeMarkerSelected -= OnChangeMarkerSelected;
         _workspace.Dispose();
     }
 }

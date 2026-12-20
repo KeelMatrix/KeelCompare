@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
@@ -38,6 +39,20 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
 
     public FrameworkElement Margin { get; }
     public KnownLayer Layer => KnownLayer.Background;
+    public event Action<int>? MarkerSelected;
+
+    internal bool SelectMarkerAt(double y)
+    {
+        foreach (var marker in VisibleMarkers())
+        {
+            if (y >= marker.Top && y < marker.Top + marker.Height)
+            {
+                MarkerSelected?.Invoke(marker.Index);
+                return true;
+            }
+        }
+        return false;
+    }
 
     public void Update(ComparisonResult? comparison, int selectedIndex,
         ImmutableDictionary<int, ImmutableArray<TextChange>> details, bool isLeft)
@@ -77,14 +92,25 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
 
     private void DrawDetails(DrawingContext context, ImmutableArray<TextChange> changes, int first, int last)
     {
+        var viewport = new Rect(0, 0, _view.ActualWidth, _view.ActualHeight);
+        var fill = _isLeft ? RemovedWord : AddedWord;
         int startIndex = FirstVisibleIndex(changes.Length, index => WordRange(changes[index]), first);
         for (int index = startIndex; index < changes.Length; index++)
         {
             var range = WordRange(changes[index]);
             if (range.Start > last)
                 break;
-            if (range.Length > 0)
-                DrawRange(context, range, _isLeft ? RemovedWord : AddedWord, null, false);
+            if (range.Length == 0 || range.End > _view.Document.TextLength)
+                continue;
+
+            // A very long logical line may have thousands of changed spans
+            // outside the horizontal viewport. Do not construct or draw paths for them.
+            var segment = new TextSegment { StartOffset = range.Start, Length = range.Length };
+            foreach (var rectangle in BackgroundGeometryBuilder.GetRectsForSegment(_view, segment))
+            {
+                if (viewport.IntersectsWith(rectangle))
+                    context.DrawRoundedRectangle(fill, null, rectangle, 2, 2);
+            }
         }
     }
 
@@ -116,7 +142,8 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
         {
             var change = changes[index];
             var range = BlockRange(change);
-            if (range.Start > last)
+            if (range.Start > last || (range.Start == last &&
+                (range.Length > 0 || VisibleLineAt(range.Start) is null)))
                 yield break;
             yield return (index, change, range);
         }
@@ -189,23 +216,31 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
 
     private void DrawMargin(DrawingContext context, FrameworkElement margin)
     {
-        if (_comparison is null || !TryGetViewport(out int first, out int last))
-            return;
+        // Transparent space also participates in hit testing, so the entire
+        // row of a visible marker can be clicked.
+        context.DrawRectangle(Brushes.Transparent, null, new Rect(margin.RenderSize));
+        foreach (var marker in VisibleMarkers())
+        {
+            var text = new FormattedText(Symbol(marker.Change), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                MarkerTypeface, 14, Ink(marker.Change), VisualTreeHelper.GetDpi(margin).PixelsPerDip);
+            if (marker.Index == _selectedIndex)
+                context.DrawRectangle(SelectedInk, null, new Rect(0, marker.Top, 2, marker.Height));
 
+            context.DrawText(text, new Point((margin.ActualWidth - text.Width) / 2,
+                marker.Top + (marker.Height - text.Height) / 2));
+        }
+    }
+
+    private IEnumerable<(int Index, LineChange Change, double Top, double Height)> VisibleMarkers()
+    {
+        if (_comparison is null || !TryGetViewport(out int first, out int last))
+            yield break;
         foreach (var (index, change, range) in VisibleBlocks(first, last))
         {
             var line = VisibleLineAt(Math.Max(range.Start, first));
             if (line is null)
                 continue;
-
-            double y = line.VisualTop - _view.VerticalOffset;
-            var text = new FormattedText(Symbol(change), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                MarkerTypeface, 14, Ink(change), VisualTreeHelper.GetDpi(margin).PixelsPerDip);
-            if (index == _selectedIndex)
-                context.DrawRectangle(SelectedInk, null, new Rect(0, y, 2, line.Height));
-
-            context.DrawText(text, new Point((margin.ActualWidth - text.Width) / 2,
-                y + (line.Height - text.Height) / 2));
+            yield return (index, change, line.VisualTop - _view.VerticalOffset, line.Height);
         }
     }
 
@@ -232,10 +267,25 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
             _owner = owner;
             Width = 22;
             ClipToBounds = true;
-            IsHitTestVisible = false;
+            ToolTip = "Click a change marker to select its block";
         }
 
         protected override void OnRender(DrawingContext drawingContext) =>
             _owner.DrawMargin(drawingContext, this);
+
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            if (_owner.SelectMarkerAt(e.GetPosition(this).Y))
+                e.Handled = true;
+            base.OnMouseLeftButtonDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            double y = e.GetPosition(this).Y;
+            Cursor = _owner.VisibleMarkers().Any(marker => y >= marker.Top && y < marker.Top + marker.Height)
+                ? Cursors.Hand : Cursors.Arrow;
+            base.OnMouseMove(e);
+        }
     }
 }

@@ -76,6 +76,14 @@ public sealed class ComparisonEditor : TextEditor
 
     internal IEnumerable<int> VisibleChangeIndices() => _highlighter.VisibleChangeIndices();
 
+    internal event Action<int>? ChangeMarkerSelected
+    {
+        add => _highlighter.MarkerSelected += value;
+        remove => _highlighter.MarkerSelected -= value;
+    }
+
+    internal bool SelectMarkerAt(double viewportY) => _highlighter.SelectMarkerAt(viewportY);
+
     internal void ApplyEdit(TextEdit edit)
     {
         using (Document.RunUpdate())

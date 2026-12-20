@@ -51,6 +51,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     private ImmutableArray<int> _requestedChanges = [];
     private InlineDetailLevel _detailLevel = InlineDetailLevel.Words;
     private bool _liveComparison = true;
+    private bool _automaticComparison;
     private bool _disposed;
 
     public WorkspaceViewModel(ITextComparer comparer, TimeSpan? debounce = null)
@@ -107,9 +108,9 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
             _liveComparison = value;
             if (value && Result is null && Activity != ComparisonActivity.Idle)
             {
-                StartComparison(_debounce);
+                StartComparison(_debounce, automatic: true);
             }
-            else if (!value && IsBusy)
+            else if (!value && IsBusy && _automaticComparison)
             {
                 CancelComparison();
             }
@@ -145,6 +146,9 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool HasFilters => IgnoreCase || IgnoreTrailingWhitespace || IgnoreBlankLines || IgnoreLineEndings;
+    public bool CanClearLeft => Inputs.LeftText.Length > 0;
+    public bool CanClearRight => Inputs.RightText.Length > 0;
+    public bool CanSwap => CanClearLeft || CanClearRight;
     public bool IsBusy => Activity is ComparisonActivity.Waiting or ComparisonActivity.Comparing;
     public bool HasResult => Result is not null;
     public int ChangeCount => Result?.Changes.Length ?? 0;
@@ -152,12 +156,22 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     public bool HasSelectedChange => SelectedChangeIndex >= 0;
     public bool CanGoPrevious => ChangeCount > 0 && SelectedChangeIndex != 0;
     public bool CanGoNext => SelectedChangeIndex < ChangeCount - 1;
+    public string CopyToLeftText => SelectedChange is { Right.Count: 0 } ? "Remove left block" : "← Copy to left";
+    public string CopyToRightText => SelectedChange is { Left.Count: 0 } ? "Remove right block" : "Copy to right →";
+    public string CopyToLeftHint => !HasSelectedChange ? "Select a change marker or use Previous / Next first"
+        : SelectedChange is { Right.Count: 0 }
+        ? "Remove the selected left-side difference. The right side has no corresponding lines."
+        : "Replace the selected left block with the right block";
+    public string CopyToRightHint => !HasSelectedChange ? "Select a change marker or use Previous / Next first"
+        : SelectedChange is { Left.Count: 0 }
+        ? "Remove the selected right-side difference. The left side has no corresponding lines."
+        : "Replace the selected right block with the left block";
 
     public string StatusText => Activity switch
     {
         ComparisonActivity.Waiting => "Waiting for edits…",
         ComparisonActivity.Comparing => "Comparing…",
-        ComparisonActivity.NeedsComparison => "Ready to compare",
+        ComparisonActivity.NeedsComparison => "Compare now to update results",
         ComparisonActivity.Failed => "Comparison failed. Try again.",
         ComparisonActivity.Complete => Result!.Status switch
         {
@@ -172,14 +186,20 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         ? $"{SelectedChangeIndex + 1:N0} of {ChangeCount:N0}"
         : ChangeCount > 0 ? $"{ChangeCount:N0} total" : "0 changes";
 
+    public string ReviewStatusText => Result is null &&
+        Activity is ComparisonActivity.Idle or ComparisonActivity.NeedsComparison
+        ? "Compare now to update aligned review, or return to editing."
+        : StatusText;
+
     public string DetailText
     {
         get
         {
             if (SelectedChange is not { } change)
-                return ChangeCount > 0 ? "Select a change to inspect or copy it" : string.Empty;
+                return ChangeCount > 0 ? "Click a change marker or use Previous / Next to select a block" : string.Empty;
 
             string detail = DetailLevel == InlineDetailLevel.Lines ? "Line highlights"
+                : SelectedDetails is { Length: 0 } ? "Line-level difference"
                 : SelectedDetails.HasValue ? $"{DetailLevel} highlighted"
                 : DetailFailed ? "Inline detail unavailable" : "Finding inline changes…";
             return $"{KindDescription(change)} · {detail}";
@@ -187,7 +207,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private static string KindDescription(LineChange change) =>
-        change.Left.Count == 0 ? "Addition" : change.Right.Count == 0 ? "Removal" : "Replacement";
+        change.Left.Count == 0 ? "Added on right" : change.Right.Count == 0 ? "Removed from right" : "Replacement";
 
     public void SetTexts(string left, string right)
     {
@@ -215,7 +235,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         Inputs = inputs;
         if (LiveComparison)
         {
-            StartComparison(_debounce);
+            StartComparison(_debounce, automatic: true);
         }
         else
         {
@@ -226,8 +246,15 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
 
     public Task CompareNowAsync()
     {
+        // An explicit request bypasses the typing delay. A current result or
+        // an already running comparison belongs to the same input snapshot.
         if (!_disposed)
-            StartComparison(TimeSpan.Zero);
+        {
+            if (Activity == ComparisonActivity.Comparing)
+                _automaticComparison = false;
+            else if (Activity != ComparisonActivity.Complete)
+                StartComparison(TimeSpan.Zero, automatic: false);
+        }
         return PendingComparison;
     }
 
@@ -308,9 +335,10 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         Notify();
     }
 
-    private void StartComparison(TimeSpan delay)
+    private void StartComparison(TimeSpan delay, bool automatic)
     {
         InvalidateResult(delay > TimeSpan.Zero ? ComparisonActivity.Waiting : ComparisonActivity.Comparing);
+        _automaticComparison = automatic;
         var cancellation = new CancellationTokenSource();
         _comparisonCancellation = cancellation;
         var snapshot = Inputs;
@@ -353,6 +381,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         {
             if (_comparisonCancellation == cancellation)
             {
+                InvalidateDetail();
                 Result = null;
                 Alignment = null;
                 Counts = default;
@@ -383,6 +412,9 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
                 missing = missing.Remove(selected);
                 Notify();
             }
+
+            if (missing.IsEmpty)
+                return;
 
             var visibleDetails = await Task.Run(() =>
             {
@@ -439,6 +471,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         _comparisonCancellation = null;
         cancellation?.Cancel();
         PendingComparison = Task.CompletedTask;
+        _automaticComparison = false;
         InvalidateDetail();
         Result = null;
         Alignment = null;
