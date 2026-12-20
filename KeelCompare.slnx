@@ -4,4 +4,7 @@
     <Project Path="src/KeelCompare.Application/KeelCompare.Application.csproj" />
     <Project Path="src/KeelCompare.Windows/KeelCompare.Windows.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/KeelCompare.Tests/KeelCompare.Tests.csproj" />
+  </Folder>
 </Solution>
