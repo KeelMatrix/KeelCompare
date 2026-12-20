@@ -47,25 +47,32 @@ internal static class ComparisonKey
         try { return text.Normalize(NormalizationForm.FormC); }
         catch (ArgumentException)
         {
-            // .NET normalization rejects malformed UTF-16. Normalize valid
-            // runs around unpaired surrogates and keep those code units intact.
+            // Some .NET globalization backends reject malformed UTF-16 and
+            // Unicode noncharacters. Normalize surrounding runs and preserve
+            // these boundary code units exactly.
             var result = new StringBuilder(text.Length);
             int start = 0;
             for (int i = 0; i < text.Length; i++)
             {
                 if ((i & 4095) == 0)
                     cancellationToken.ThrowIfCancellationRequested();
+                int scalar = text[i];
+                int length = 1;
                 if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                 {
-                    i++;
-                    continue;
+                    scalar = char.ConvertToUtf32(text[i], text[i + 1]);
+                    length = 2;
                 }
-                if (!char.IsSurrogate(text[i]))
-                    continue;
 
-                AppendNormalized(start, i);
-                result.Append(text[i]);
-                start = i + 1;
+                bool unpairedSurrogate = length == 1 && char.IsSurrogate(text[i]);
+                bool noncharacter = scalar is >= 0xfdd0 and <= 0xfdef || (scalar & 0xffff) >= 0xfffe;
+                if (unpairedSurrogate || noncharacter)
+                {
+                    AppendNormalized(start, i);
+                    result.Append(text, i, length);
+                    start = i + length;
+                }
+                i += length - 1;
             }
             AppendNormalized(start, text.Length);
             return result.ToString();

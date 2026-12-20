@@ -7,7 +7,10 @@ namespace KeelCompare.Windows;
 
 public partial class MainWindow
 {
-    private sealed record PresetChoice(string Name, ComparisonOptions? Options, bool CanDelete = false);
+    private sealed record PresetChoice(string Name, ComparisonOptions? Options, bool CanDelete = false)
+    {
+        public bool CanApply => Options is not null;
+    }
     private readonly ComparisonPresets _presets;
     private bool _updatingPresets;
 

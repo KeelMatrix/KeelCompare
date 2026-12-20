@@ -10,7 +10,8 @@ public class ComparisonReportTests
     public void HtmlEscapesBothInputsAndLabelsAndShowsAlignmentAndFilters()
     {
         var comparison = new TextComparer().Compare("same\n<script>alert(1)</script>\r\n",
-            "same\nextra\n<tag>&\"value\"\n", new ComparisonOptions(IgnoreCase: true));
+            "same\nextra\n<tag>&\"value\"\n", new ComparisonOptions(IgnoreCase: true,
+                IgnoreAllWhitespace: true, NormalizeUnicode: true));
         var alignment = LineAlignment.Create(comparison);
         using var writer = new StringWriter();
         ComparisonReport.WriteHtml(writer, alignment, "<left>", "right&");
@@ -21,6 +22,8 @@ public class ComparisonReportTests
         Assert.Contains("&lt;left&gt;", html);
         Assert.Contains("right&amp;", html);
         Assert.Contains("Ignore case", html);
+        Assert.Contains("Ignore all whitespace within lines", html);
+        Assert.Contains("Normalize Unicode (NFC)", html);
         Assert.Contains("CRLF", html);
         Assert.Contains("Alignment gap", html);
         Assert.DoesNotContain("<script>", html);

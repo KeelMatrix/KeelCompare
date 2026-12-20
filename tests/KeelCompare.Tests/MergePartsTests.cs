@@ -72,4 +72,20 @@ public class MergePartsTests
             Assert.InRange(edit.Range.End, 0, right.Length);
         });
     }
+
+    [Fact]
+    public void AddedOrRemovedWordsCarryTheirChangedSeparators()
+    {
+        const string left = "hello brave new world", right = "hello world";
+        var plan = Plan(left, right, MergeGranularity.Words);
+        Assert.Equal(2, plan.Parts.Length);
+        for (int i = 0; i < plan.Parts.Length; i++)
+        {
+            string added = plan.CreateEdit(i, ComparisonSide.Right).Apply(right);
+            string removed = plan.CreateEdit(i, ComparisonSide.Left).Apply(left);
+            Assert.Contains(added, new[] { "hello brave world", "hello new world" });
+            Assert.Contains(removed, new[] { "hello brave world", "hello new world" });
+            Assert.NotEqual(added, removed);
+        }
+    }
 }

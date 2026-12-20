@@ -124,6 +124,7 @@ public class ComparisonInvariantTests
                 var line = result.Changes[index];
                 var words = result.CompareWords(index);
                 Check(words.Changes, line.Left.Text, line.Right.Text);
+                Check(result.CompareWordParts(index).Changes, line.Left.Text, line.Right.Text);
                 for (int j = 0; j < words.Changes.Length; j++)
                 {
                     var word = words.Changes[j];

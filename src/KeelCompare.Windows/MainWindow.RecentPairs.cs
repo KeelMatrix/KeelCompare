@@ -12,6 +12,14 @@ public partial class MainWindow
     private void InitializeRecentPairs()
     {
         _files.PairAccessed += OnPairAccessed;
+        RecentPairsMenu.SubmenuOpened += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, RecentPairsMenu))
+            {
+                _recentPairs.Reload();
+                RefreshRecentPairs();
+            }
+        };
         RefreshRecentPairs();
     }
 
@@ -61,7 +69,11 @@ public partial class MainWindow
         {
             var item = new MenuItem
             {
-                Header = new TextBlock { Text = $"{Path.GetFileName(pair.LeftPath)} ↔ {Path.GetFileName(pair.RightPath)}" },
+                Header = new TextBlock
+                {
+                    Text = $"{Path.GetFileName(pair.LeftPath)} ↔ {Path.GetFileName(pair.RightPath)}",
+                    MaxWidth = 430, TextTrimming = TextTrimming.CharacterEllipsis
+                },
                 ToolTip = $"Left: {pair.LeftPath}\nRight: {pair.RightPath}"
             };
             System.Windows.Automation.AutomationProperties.SetName(item, $"Left {pair.LeftPath}, right {pair.RightPath}");

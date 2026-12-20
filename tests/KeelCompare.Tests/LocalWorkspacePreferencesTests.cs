@@ -77,6 +77,29 @@ public sealed class LocalWorkspacePreferencesTests : IDisposable
         Assert.False(history.Remember);
     }
 
+    [Fact]
+    public void ConcurrentInstancesPreservePresetsAndRespectDisabledHistory()
+    {
+        string presetsPath = Path.Combine(_folder, "presets.json");
+        var first = new ComparisonPresets(presetsPath);
+        var second = new ComparisonPresets(presetsPath);
+        Assert.True(first.TrySave("First", new(IgnoreCase: true)));
+        Assert.True(second.TrySave("Second", new(NormalizeUnicode: true)));
+        Assert.Equal(2, new ComparisonPresets(presetsPath).Custom.Length);
+        Assert.True(first.TryDelete("First"));
+        Assert.Equal("Second", Assert.Single(new ComparisonPresets(presetsPath).Custom).Name);
+
+        string pairsPath = Path.Combine(_folder, "pairs.json");
+        var history = new RecentPairs(pairsPath);
+        Assert.True(history.TrySetRemember(true, Pair(0)));
+        var other = new RecentPairs(pairsPath);
+        Assert.True(history.TrySetRemember(false));
+        Assert.True(other.TryRecord(Pair(1)));
+        Assert.False(other.Remember);
+        Assert.Empty(other.Pairs);
+        Assert.Empty(new RecentPairs(pairsPath).Pairs);
+    }
+
     private RecentComparisonPair Pair(int i) =>
         new(Path.Combine(_folder, $"left-{i}.txt"), Path.Combine(_folder, $"right-{i}.txt"));
 

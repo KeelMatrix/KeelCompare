@@ -208,7 +208,13 @@
             <WrapPanel Margin="0,5,0,0">
                 <TextBlock Text="Preset" VerticalAlignment="Center" Margin="0,0,10,0" />
                 <ComboBox x:Name="PresetCombo" SelectionChanged="OnPresetChanged" DisplayMemberPath="Name" Width="220"
-                          VerticalAlignment="Center" AutomationProperties.Name="Comparison preset" />
+                          VerticalAlignment="Center" AutomationProperties.Name="Comparison preset">
+                    <ComboBox.ItemContainerStyle>
+                        <Style TargetType="ComboBoxItem">
+                            <Setter Property="IsEnabled" Value="{Binding CanApply}" />
+                        </Style>
+                    </ComboBox.ItemContainerStyle>
+                </ComboBox>
                 <Button x:Name="SavePresetButton" Content="Save preset…" Click="OnSavePreset" Style="{StaticResource CompactButton}"
                         Margin="8,0,0,0" ToolTip="Save the current filters as a named preset" />
                 <Button x:Name="DeletePresetButton" Content="Delete preset" Click="OnDeletePreset" Style="{StaticResource CompactButton}"

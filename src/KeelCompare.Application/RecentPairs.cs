@@ -15,10 +15,14 @@ public sealed class RecentPairs
     public RecentPairs(string? path = null)
     {
         _path = path;
-        var saved = path is null ? null : LocalJsonFile.Load<SavedHistory>(path);
-        Remember = saved?.Remember == true;
+        Apply(Validate(path is null ? null : LocalJsonFile.Load<SavedHistory>(path)));
+    }
+
+    private static SavedHistory Validate(SavedHistory? saved)
+    {
         var pairs = ImmutableArray.CreateBuilder<RecentComparisonPair>();
-        if (Remember)
+        bool remember = saved?.Remember == true;
+        if (remember)
         {
             foreach (var pair in saved!.Pairs ?? [])
             {
@@ -28,40 +32,53 @@ public sealed class RecentPairs
                     break;
             }
         }
-        Pairs = pairs.DrainToImmutable();
+        return new SavedHistory(remember, pairs.ToArray());
     }
 
     public bool Remember { get; private set; }
     public ImmutableArray<RecentComparisonPair> Pairs { get; private set; }
 
+    public void Reload()
+    {
+        if (_path is not null)
+            Apply(Validate(LocalJsonFile.Load<SavedHistory>(_path)));
+    }
+
     public bool TrySetRemember(bool remember, RecentComparisonPair? current = null)
     {
-        if (!remember)
-            return TryCommit(false, []);
-        return TryCommit(true, Normalize(current) is { } pair ? WithPair(pair) : Pairs);
+        return TryCommit(history => !remember ? new SavedHistory(false, [])
+            : new SavedHistory(true, Normalize(current) is { } pair ? WithPair(history.Pairs!, pair) : history.Pairs));
     }
 
     public bool TryRecord(RecentComparisonPair pair)
     {
         if (!Remember || Normalize(pair) is not { } valid)
             return true;
-        if (Pairs.Length > 0 && SamePair(Pairs[0], valid))
-            return true;
-        return TryCommit(true, WithPair(valid));
+        return TryCommit(history => history.Remember ? new SavedHistory(true, WithPair(history.Pairs!, valid)) : history);
     }
 
-    public bool TryClear() => TryCommit(Remember, []);
+    public bool TryClear() => TryCommit(history => new SavedHistory(history.Remember, []));
 
-    private ImmutableArray<RecentComparisonPair> WithPair(RecentComparisonPair pair) =>
-        Pairs.Where(p => !SamePair(p, pair)).Prepend(pair).Take(Limit).ToImmutableArray();
+    private static RecentComparisonPair[] WithPair(RecentComparisonPair[] pairs, RecentComparisonPair pair) =>
+        pairs.Where(p => !SamePair(p, pair)).Prepend(pair).Take(Limit).ToArray();
 
-    private bool TryCommit(bool remember, ImmutableArray<RecentComparisonPair> pairs)
+    private bool TryCommit(Func<SavedHistory, SavedHistory> update)
     {
-        if (_path is not null && !LocalJsonFile.TrySave(_path, new SavedHistory(remember, pairs.ToArray())))
+        if (_path is null)
+        {
+            Apply(update(new SavedHistory(Remember, Pairs.ToArray())));
+            return true;
+        }
+        if (!LocalJsonFile.TryUpdate<SavedHistory>(_path, loaded => update(Validate(loaded)), out var saved))
             return false;
-        Remember = remember;
-        Pairs = pairs;
+        Apply(saved!);
         return true;
+    }
+
+    private void Apply(SavedHistory history)
+    {
+        Remember = history.Remember;
+        Pairs = (history.Pairs ?? []).ToImmutableArray();
     }
 
     private static bool SamePair(RecentComparisonPair a, RecentComparisonPair b) =>

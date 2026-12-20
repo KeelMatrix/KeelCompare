@@ -23,13 +23,15 @@ public sealed class ComparisonPresets
     public ComparisonPresets(string? path = null)
     {
         _path = path;
-        var loaded = path is null ? null : LocalJsonFile.Load<ComparisonPreset[]>(path);
-        Custom = (loaded ?? [])
+        Custom = Validate(path is null ? null : LocalJsonFile.Load<ComparisonPreset[]>(path));
+    }
+
+    private static ImmutableArray<ComparisonPreset> Validate(ComparisonPreset[]? loaded) =>
+        (loaded ?? [])
             .Where(p => p is not null && p.Options is not null && NameError(p.Name) is null)
             .Select(p => p with { Name = p.Name.Trim() })
             .DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ToImmutableArray();
-    }
 
     public static string? NameError(string? name)
     {
@@ -49,19 +51,23 @@ public sealed class ComparisonPresets
         ArgumentNullException.ThrowIfNull(options);
         name = name.Trim();
         var preset = new ComparisonPreset(name, options);
-        var updated = Custom.Where(p => !string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
-            .Append(preset).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToImmutableArray();
-        return TryCommit(updated);
+        return TryCommit(current => current.Where(p => !string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+            .Append(preset).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToImmutableArray());
     }
 
-    public bool TryDelete(string name) => TryCommit(Custom
+    public bool TryDelete(string name) => TryCommit(current => current
         .Where(p => !string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).ToImmutableArray());
 
-    private bool TryCommit(ImmutableArray<ComparisonPreset> updated)
+    private bool TryCommit(Func<ImmutableArray<ComparisonPreset>, ImmutableArray<ComparisonPreset>> update)
     {
-        if (_path is not null && !LocalJsonFile.TrySave(_path, updated))
+        if (_path is null)
+        {
+            Custom = update(Custom);
+            return true;
+        }
+        if (!LocalJsonFile.TryUpdate<ComparisonPreset[]>(_path, loaded => update(Validate(loaded)).ToArray(), out var saved))
             return false;
-        Custom = updated;
+        Custom = Validate(saved);
         return true;
     }
 }

@@ -26,6 +26,8 @@ public class AdvancedComparisonTests
         var options = new ComparisonOptions(NormalizeUnicode: true);
         Assert.Equal(ComparisonStatus.EqualWithFilters, _comparer.Compare("cafe\u0301\ud800", "café\ud800", options).Status);
         Assert.Equal(ComparisonStatus.Different, _comparer.Compare("cafe\u0301\ud800", "café\ud801", options).Status);
+        Assert.Equal(ComparisonStatus.EqualWithFilters, _comparer.Compare("\ufffe cafe\u0301", "\ufffe café", options).Status);
+        Assert.Equal(ComparisonStatus.EqualWithFilters, _comparer.Compare("e\u0301\U0001FFFEe\u0301\ufdd0", "é\U0001FFFEé\ufdd0", options).Status);
         Assert.Equal(ComparisonStatus.Different, _comparer.Compare("Ａ", "A", options).Status);
         const string left = "e\u0301 old", right = "é new";
         var result = _comparer.Compare(left, right, options);

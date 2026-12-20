@@ -215,7 +215,7 @@ public partial class MainWindow
         }
         else
         {
-            SetFindCount($"{session.Matches.Length:N0} matches");
+            SetFindCount(session.Matches.Length == 1 ? "1 match" : $"{session.Matches.Length:N0} matches");
             SetFindStatus(completionMessage ?? "Press F3 to find");
         }
         UpdateFindButtons();
@@ -269,9 +269,8 @@ public partial class MainWindow
             }
             finally { _applyingReplacement = false; }
 
-            int next = original.Start + (result.Edit?.Replacement.Length ?? original.Length);
-            if (original.Length == 0)
-                next++;
+            int? next = all ? null
+                : original.Start + (result.Edit?.Replacement.Length ?? original.Length) + (original.Length == 0 ? 1 : 0);
             _findSession = null;
             _findSessionEditor = null;
             _lastFindMatch = null;

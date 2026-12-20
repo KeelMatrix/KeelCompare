@@ -1,5 +1,5 @@
 #ifndef ReleaseVersion
-  #define ReleaseVersion "0.1.0-preview.2"
+  #define ReleaseVersion "0.1.0-preview.3"
 #endif
 #ifndef PublishDir
   #error Supply PublishDir pointing to a self-contained win-x64 publish.

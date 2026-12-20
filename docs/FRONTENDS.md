@@ -27,8 +27,11 @@ Create a separate host project targeting the selected UI toolkit and reference `
 | `WorkspaceViewModel` | Own it on the UI synchronization context, bind its properties, submit both texts and dispose it on close. |
 | `ITextComparer`, `TextComparer` | Reuse the comparison and inline-detail engine. Respect cancellation and immutable result snapshots. |
 | `LineAlignment`, `ChangesOnlyProjection` | Render aligned original lines, virtualize long lists and map visual rows to source offsets. |
+| `MergeParts`, `ChangeTransfer` | Present selectable granular or whole-block edits. Apply only plans for the current snapshot, using the destination editor's undo mechanism. |
+| `SearchSession`, `SearchQuery` | Run cancellable literal or regex searches on a worker. Present match counts, navigate original offsets and apply replacement plans as single undoable edits. |
 | `WorkspaceFiles`, `IFileInteraction` | Implement platform file pickers, overwrite and unsaved-change prompts, and clipboard access. |
 | `ViewPreferencesStore` | Select a suitable per-user settings location and map the portable preferences to host controls. |
+| `ComparisonPresets`, `RecentPairs` | Use separate local settings files for filter combinations and opt-in ordered file-pair history. Reopen through `WorkspaceFiles.ReopenPairAsync`. |
 
 Use original UTF-16 offsets and preserve Unicode separators, line endings and undoable edits. Render change symbols and text highlights with accessible labels, keyboard navigation, high contrast and the user's zoom setting. Run the portable tests and add integration tests for the new toolkit, including editor and clipboard behavior, linked scrolling and large inputs.
 

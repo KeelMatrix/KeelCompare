@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using KeelCompare.Application;
 using KeelCompare.Core;
@@ -42,7 +44,7 @@ public partial class MergePartsWindow : Window
         _plan = null;
         PartsList.ItemsSource = null;
         UpdateButtons();
-        StatusText.Text = "Finding changed parts…";
+        SetStatus("Finding changed parts…");
         try
         {
             var plan = await Task.Run(() => MergeParts.Create(_alignment, _changeIndex, granularity, cancellation.Token),
@@ -54,8 +56,8 @@ public partial class MergePartsWindow : Window
             PartsList.ItemsSource = new PartList(plan);
             if (plan.Parts.Length > 0)
                 PartsList.SelectedIndex = 0;
-            StatusText.Text = plan.Parts.Length == 0 ? "No changed parts for this granularity."
-                : $"{plan.Parts.Length:N0} changed parts. Select one and choose the destination.";
+            SetStatus(plan.Parts.Length == 0 ? "No changed parts for this granularity."
+                : $"{plan.Parts.Length:N0} changed parts. Select one and choose the destination.");
             UpdateButtons();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -64,7 +66,7 @@ public partial class MergePartsWindow : Window
             if (!_closed && !cancellation.IsCancellationRequested)
             {
                 System.Diagnostics.Trace.TraceWarning("Could not prepare merge parts: {0}", ex.Message);
-                StatusText.Text = "Could not prepare the changed parts. Try another granularity.";
+                SetStatus("Could not prepare the changed parts. Try another granularity.");
             }
         }
         finally
@@ -79,7 +81,18 @@ public partial class MergePartsWindow : Window
     {
         if (CopyLeftButton is null || CopyRightButton is null)
             return;
-        CopyLeftButton.IsEnabled = CopyRightButton.IsEnabled = _plan is not null && PartsList.SelectedIndex >= 0;
+        bool selected = _plan is not null && PartsList.SelectedIndex >= 0;
+        CopyLeftButton.IsEnabled = CopyRightButton.IsEnabled = selected;
+        var ranges = selected ? _plan!.Parts[PartsList.SelectedIndex].Ranges : default;
+        CopyLeftButton.Content = selected && ranges.Right.Length == 0 ? "Remove left part" : "← Copy to left";
+        CopyRightButton.Content = selected && ranges.Left.Length == 0 ? "Remove right part" : "Copy to right →";
+    }
+
+    private void SetStatus(string text)
+    {
+        StatusText.Text = text;
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(StatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void OnCopyLeft(object sender, RoutedEventArgs e) => Accept(ComparisonSide.Left);

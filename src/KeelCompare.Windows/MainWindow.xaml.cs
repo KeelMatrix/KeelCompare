@@ -38,8 +38,14 @@ public partial class MainWindow : Window
     private static string PreferencesPath => Environment.GetEnvironmentVariable("KEELCOMPARE_PREFERENCES_PATH") ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeelMatrix", "KeelCompare", "view-preferences.json");
 
-    private static string SettingsPath(string name) =>
-        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(PreferencesPath))!, name);
+    private static string? SettingsPath(string name)
+    {
+        try { return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(PreferencesPath))!, name); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     public MainWindow() : this(new WorkspaceViewModel(new TextComparer()),
         preferencesStore: new ViewPreferencesStore(PreferencesPath),

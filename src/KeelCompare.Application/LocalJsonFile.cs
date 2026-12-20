@@ -47,4 +47,29 @@ internal static class LocalJsonFile
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    /// <summary>Serializes a read-modify-write operation across app instances.</summary>
+    public static bool TryUpdate<T>(string path, Func<T?, T> update, out T? saved) where T : class
+    {
+        saved = null;
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            if (Directory.Exists(fullPath))
+                return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+            // The empty sidecar is intentionally retained so every instance
+            // acquires the same exclusive lock even during atomic replacement.
+            using var guard = File.Open(fullPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            T value = update(Load<T>(fullPath));
+            if (!TrySave(fullPath, value))
+                return false;
+            saved = value;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
 }

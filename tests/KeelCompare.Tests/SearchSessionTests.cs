@@ -68,4 +68,17 @@ public sealed class SearchSessionTests
         Assert.Null(session.ReplaceOne(0, "a").Edit);
         Assert.Throws<OperationCanceledException>(() => session.ReplaceAll("b", cancellation.Token));
     }
+
+    [Fact]
+    public void CountsAndReplacesOneHundredThousandRegexMatches()
+    {
+        string text = string.Join('\n', Enumerable.Range(0, 100_000).Select(i => $"id:{i}"));
+        var session = SearchSession.Create(text, new(@"^id:(\d+)$", UseRegex: true));
+        Assert.Equal(100_000, session.Matches.Length);
+        var plan = session.ReplaceAll("row:$1");
+        Assert.Equal(100_000, plan.Count);
+        string updated = plan.Edit!.Value.Apply(text);
+        Assert.StartsWith("row:0\nrow:1\n", updated);
+        Assert.EndsWith("\nrow:99999", updated);
+    }
 }

@@ -627,6 +627,10 @@ public class PreviewTests
             {
                 await dialog.PendingParts;
                 Assert.Equal(2, dialog.PartsList.Items.Count);
+                var content = (FrameworkElement)dialog.Content;
+                content.Measure(new Size(760, 480));
+                content.Arrange(new Rect(0, 0, 760, 480));
+                content.UpdateLayout();
                 Assert.Equal(0, dialog.PartsList.SelectedIndex);
                 Assert.True(dialog.CopyRightButton.IsEnabled);
                 dialog.GranularityCombo.SelectedItem = MergeGranularity.Words;
@@ -643,6 +647,41 @@ public class PreviewTests
             Assert.False(await window.ApplyMergePartAsync(plan, 1, ComparisonSide.Right));
             window.RightEditor.Undo();
             Assert.Equal("blue boat\nnew deck", window.RightEditor.Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task ChangedSearchOrDocumentCancelsStaleFindAndReplaceWork() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer()) { LiveComparison = false };
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            window.LeftEditor.Text = new string('a', 10000) + "!";
+            await LayoutAsync(window);
+            Assert.True(window.HandleShortcut(Key.H, ModifierKeys.Control));
+            window.FindRegexCheck.IsChecked = true;
+            window.FindTextBox.Text = "^(a+)+$";
+            Task staleSearch = window.PendingFindSearch;
+            window.FindTextBox.Text = "!";
+            await window.PendingFindSearch;
+            await staleSearch;
+            Assert.Equal("!", window.LeftEditor.SelectedText);
+            Assert.Equal("Match found", window.FindStatus.Text);
+
+            const int count = 80_000;
+            window.LeftEditor.Text = string.Concat(Enumerable.Repeat("match\n", count));
+            window.FindTextBox.Text = "^match$";
+            await window.PendingFindSearch;
+            window.ReplacementTextBox.Text = "changed";
+            Task<bool> replacement = window.ReplaceMatchesAsync(true);
+            window.LeftEditor.Document.Insert(0, "manual\n");
+            Assert.False(await replacement);
+            await window.PendingFindSearch;
+            Assert.StartsWith("manual\nmatch\n", window.LeftEditor.Text);
+            Assert.DoesNotContain("changed", window.LeftEditor.Text);
+            Assert.Equal($"{count:N0} matches", window.FindCountText.Text);
         }
         finally { window.Close(); }
     });

@@ -90,4 +90,19 @@ public class LargeComparisonTests
         Assert.Equal(900, result.Changes.Length);
         Assert.All(result.Changes, change => Assert.Equal("old\n", Slice(a, change.Left.Text)));
     }
+
+    [Fact]
+    public void AdvancedFiltersAlignOneHundredThousandDifferentlyFormattedLines()
+    {
+        string left = string.Concat(Enumerable.Range(0, 100_000).Select(i => $"cafe\u0301\t {i}\r\n"));
+        string right = string.Concat(Enumerable.Range(0, 100_000).Select(i =>
+            i == 50_000 ? "updated\n" : $"café{i}\n"));
+        var result = _comparer.Compare(left, right, new(IgnoreLineEndings: true,
+            IgnoreAllWhitespace: true, NormalizeUnicode: true));
+        var change = Assert.Single(result.Changes);
+        Assert.Equal(50_000, change.Left.Start);
+        Assert.Equal(50_000, change.Right.Start);
+        Assert.Equal("cafe\u0301\t 50000\r\n", Slice(left, change.Left.Text));
+        Assert.Equal("updated\n", Slice(right, change.Right.Text));
+    }
 }

@@ -141,7 +141,7 @@ public sealed class SearchSession
             return new ReplacementPlan(null, 0);
 
         var clock = Stopwatch.StartNew();
-        var output = new StringBuilder(Math.Min(Text.Length, MaximumReplacementLength));
+        var output = new StringBuilder(Math.Min(Text.Length, 64 * 1024));
         int cursor = 0, count = 0;
         if (_regex is not null)
         {
