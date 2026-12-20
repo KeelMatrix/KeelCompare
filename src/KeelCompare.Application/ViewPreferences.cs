@@ -40,6 +40,8 @@ public sealed class ViewPreferencesStore(string path)
     public bool TrySave(ViewPreferences preferences)
     {
         string? temporary = null;
+        bool created = false;
+        bool committed = false;
         try
         {
             string fullPath = Path.GetFullPath(path);
@@ -47,8 +49,12 @@ public sealed class ViewPreferencesStore(string path)
             temporary = Path.Combine(directory, $".preferences-{Guid.NewGuid():N}.tmp");
             Directory.CreateDirectory(directory);
             using (var stream = File.Open(temporary, FileMode.CreateNew, FileAccess.Write))
+            {
+                created = true;
                 JsonSerializer.Serialize(stream, preferences.Validated());
+            }
             File.Move(temporary, fullPath, true);
+            committed = true;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -57,7 +63,7 @@ public sealed class ViewPreferencesStore(string path)
         }
         finally
         {
-            try { if (temporary is not null) File.Delete(temporary); }
+            try { if (created && !committed) File.Delete(temporary!); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }

@@ -108,6 +108,13 @@ public static class ComparisonReport
             string style = number < 0 ? "gap" : kind is AlignedRowKind.Added or AlignedRowKind.Removed or AlignedRowKind.Replaced
                 ? left ? "removed" : "added" : string.Empty;
             writer.Write($"<th scope=\"row\" class=\"number {style}\">");
+            writer.Write(kind switch
+            {
+                AlignedRowKind.Added => "<span class=\"marker\" aria-label=\"Added on right\">+</span> ",
+                AlignedRowKind.Removed => "<span class=\"marker\" aria-label=\"Removed from right\">−</span> ",
+                AlignedRowKind.Replaced => "<span class=\"marker\" aria-label=\"Replacement\">~</span> ",
+                _ => string.Empty
+            });
             writer.Write(number < 0 ? "—" : (number + 1).ToString(CultureInfo.InvariantCulture));
             writer.Write($"</th><td class=\"{style}\">");
             if (number >= 0)

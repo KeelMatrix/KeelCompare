@@ -88,6 +88,50 @@ public sealed class WorkspaceFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task ReopeningPairAfterSavingOnePaneReadsTheSavedContentsInBoth()
+    {
+        using var workspace = Workspace();
+        string path = await Create("reopen.txt", "old");
+        workspace.LoadFiles(await TextFileStore.OpenAsync(path), null);
+        workspace.SetTexts("new draft", "");
+        var interaction = new Interaction { OpenPaths = [path, path], Unsaved = UnsavedDecision.Save };
+        var files = new WorkspaceFiles(workspace, interaction);
+
+        Assert.True(await files.OpenPairAsync());
+        Assert.Equal("new draft", await File.ReadAllTextAsync(path));
+        Assert.Equal("new draft", workspace.Inputs.LeftText);
+        Assert.Equal("new draft", workspace.Inputs.RightText);
+        Assert.Equal(workspace.LeftDocument.Version, workspace.RightDocument.Version);
+        Assert.False(workspace.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task ConfirmingAnExternalEditDoesNotApproveSubsequentExternalEdits()
+    {
+        using var workspace = Workspace();
+        string path = await Create("conflict.txt", "original");
+        workspace.LoadFiles(await TextFileStore.OpenAsync(path), null);
+        workspace.SetTexts("my draft", "");
+        await File.WriteAllTextAsync(path, "external one");
+        int prompts = 0;
+        var interaction = new Interaction
+        {
+            OnOverwrite = (_, external) =>
+            {
+                Assert.True(external);
+                if (++prompts != 1) return false;
+                File.WriteAllText(path, "external two");
+                return true;
+            }
+        };
+        var files = new WorkspaceFiles(workspace, interaction);
+        Assert.False(await files.SaveAsync(ComparisonSide.Left));
+        Assert.Equal(2, prompts);
+        Assert.Equal("external two", await File.ReadAllTextAsync(path));
+        Assert.True(workspace.LeftDocument.IsDirty);
+    }
+
+    [Fact]
     public async Task SaveReportsTheEncodingActuallyWrittenAndRejectsUnreopenableText()
     {
         using var workspace = Workspace();
@@ -138,6 +182,7 @@ public sealed class WorkspaceFilesTests : IDisposable
         public string? SavePath { get; set; }
         public UnsavedDecision Unsaved { get; set; }
         public bool Overwrite { get; set; }
+        public Func<string, bool, bool>? OnOverwrite { get; set; }
         public bool ExternalPrompt { get; private set; }
         public int UnsavedPrompts { get; private set; }
         public List<string> Errors { get; } = [];
@@ -152,7 +197,7 @@ public sealed class WorkspaceFilesTests : IDisposable
         public bool ConfirmOverwrite(string path, bool changedExternally)
         {
             ExternalPrompt |= changedExternally;
-            return Overwrite;
+            return OnOverwrite?.Invoke(path, changedExternally) ?? Overwrite;
         }
         public void ShowError(string message) => Errors.Add(message);
         public void CopyText(string text) => Clipboard = text;

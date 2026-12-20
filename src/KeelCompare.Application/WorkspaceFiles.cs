@@ -64,11 +64,20 @@ public sealed class WorkspaceFiles
         // Read both before changing either pane. Failed reads leave the workspace intact.
         var left = leftPath is null ? null : await TextFileStore.OpenAsync(leftPath, token);
         var right = rightPath is null ? null : await TextFileStore.OpenAsync(rightPath, token);
+        bool replacingDirty = (left is not null && _workspace.LeftDocument.IsDirty) ||
+            (right is not null && _workspace.RightDocument.IsDirty);
         if (left is not null && !await ConfirmDiscardAsync(ComparisonSide.Left, token))
             return false;
         if (right is not null && !await ConfirmDiscardAsync(ComparisonSide.Right, token))
             return false;
 
+        // A Save decision may have updated either requested path, or the files
+        // may have changed while the user was deciding. Read the current bytes.
+        if (replacingDirty)
+        {
+            left = left is null ? null : await TextFileStore.OpenAsync(left.Path, token);
+            right = right is null ? null : await TextFileStore.OpenAsync(right.Path, token);
+        }
         token.ThrowIfCancellationRequested();
         _workspace.LoadFiles(left, right);
         StatusText = left is not null && right is not null ? "Opened both files"
@@ -95,33 +104,29 @@ public sealed class WorkspaceFiles
         }
         path = Path.GetFullPath(path!);
 
-        FileVersion? expected = choosePath ? FileVersion.Read(path) : document.Version;
+        FileVersion? expected = choosePath ? await FileVersion.ReadAsync(path, token) : document.Version;
         if (choosePath && expected.HasValue && !_interaction.ConfirmOverwrite(path, false))
             return false;
-        bool overwrite = !choosePath || expected.HasValue;
 
-        FileVersion version;
-        try
-        {
-            version = await TextFileStore.SaveAsync(path, snapshot, encoding, overwrite, expected, token);
-        }
-        catch (FileVersionConflictException)
-        {
-            if (!_interaction.ConfirmOverwrite(path, true))
-                return false;
-            version = await TextFileStore.SaveAsync(path, snapshot, encoding, true, null, token);
-        }
-
+        if (await WriteWithConfirmationAsync(path, expected,
+            (overwrite, expectedVersion) => TextFileStore.SaveAsync(path, snapshot, encoding, overwrite, expectedVersion, token), token) is not { } version)
+            return false;
         _workspace.MarkSaved(side, path, encoding, version, snapshot);
         StatusText = $"Saved {Path.GetFileName(path)}";
         return true;
     }
 
     public Task<bool> ConfirmCloseAsync() => RunAsync("Checking unsaved text…", async token =>
-        await ConfirmDiscardAsync(ComparisonSide.Left, token) && await ConfirmDiscardAsync(ComparisonSide.Right, token));
+    {
+        bool confirmed = await ConfirmDiscardAsync(ComparisonSide.Left, token) &&
+            await ConfirmDiscardAsync(ComparisonSide.Right, token);
+        token.ThrowIfCancellationRequested();
+        return confirmed;
+    });
 
     private async Task<bool> ConfirmDiscardAsync(ComparisonSide side, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var document = _workspace.GetDocument(side);
         if (!document.IsDirty)
             return true;
@@ -152,7 +157,7 @@ public sealed class WorkspaceFiles
         if (path is null)
             return false;
         path = Path.GetFullPath(path);
-        var expected = FileVersion.Read(path);
+        var expected = await FileVersion.ReadAsync(path, token);
         if (expected.HasValue && !_interaction.ConfirmOverwrite(path, false))
             return false;
 
@@ -166,19 +171,31 @@ public sealed class WorkspaceFiles
                 ComparisonReport.WriteSummary(writer, alignment, left, right, ct);
         }, ct);
 
-        try
-        {
-            await TextFileStore.WriteAsync(path, TextFileEncoding.Utf8, expected.HasValue, expected, Write, token);
-        }
-        catch (FileVersionConflictException)
-        {
-            if (!_interaction.ConfirmOverwrite(path, true))
-                return false;
-            await TextFileStore.WriteAsync(path, TextFileEncoding.Utf8, true, null, Write, token);
-        }
+        if (await WriteWithConfirmationAsync(path, expected,
+            (overwrite, version) => TextFileStore.WriteAsync(path, TextFileEncoding.Utf8, overwrite, version, Write, token), token) is null)
+            return false;
         StatusText = $"Exported {Path.GetFileName(path)}";
         return true;
     });
+
+    private async Task<FileVersion?> WriteWithConfirmationAsync(string path, FileVersion? expected,
+        Func<bool, FileVersion?, Task<FileVersion>> write, CancellationToken token)
+    {
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                return await write(expected.HasValue, expected);
+            }
+            catch (FileVersionConflictException conflict)
+            {
+                if (!_interaction.ConfirmOverwrite(path, true))
+                    return null;
+                expected = conflict.ActualVersion;
+            }
+        }
+    }
 
     private async Task<LineAlignment> CurrentAlignmentAsync(CancellationToken token)
     {

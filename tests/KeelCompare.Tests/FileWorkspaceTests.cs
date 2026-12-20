@@ -10,7 +10,7 @@ public class FileWorkspaceTests
     public async Task PairLoadUpdatesBothAssociationsAndDirtyStateInOneComparison()
     {
         using var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
-        var version = new FileVersion(2, DateTime.UtcNow);
+        var version = new FileVersion(2, DateTime.UtcNow, "test");
         workspace.LoadFiles(new LoadedTextFile("left.txt", "a\n", TextFileEncoding.Utf8, version),
             new LoadedTextFile("right.txt", "b\r\n", TextFileEncoding.Utf16LittleEndian, version));
         await workspace.PendingComparison;
@@ -33,7 +33,7 @@ public class FileWorkspaceTests
     public async Task SavingASnapshotAndSwappingContentsKeepFileDestinationsStable()
     {
         using var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero) { LiveComparison = false };
-        var version = new FileVersion(2, DateTime.UtcNow);
+        var version = new FileVersion(2, DateTime.UtcNow, "test");
         workspace.SetTexts("draft", "right");
         workspace.MarkSaved(ComparisonSide.Left, "saved.txt", TextFileEncoding.Utf8Bom, version, "draft");
         Assert.False(workspace.LeftDocument.IsDirty);
@@ -54,11 +54,29 @@ public class FileWorkspaceTests
         workspace.SetTexts("same", "");
         await workspace.PendingComparison;
         var result = workspace.Result;
-        var version = new FileVersion(4, DateTime.UtcNow);
+        var version = new FileVersion(4, DateTime.UtcNow, "test");
         workspace.LoadFiles(new LoadedTextFile("same.txt", "same", TextFileEncoding.Utf8, version), null);
         Assert.Equal("same.txt", workspace.LeftDocument.Path);
         Assert.Equal(1, workspace.LeftDocument.LoadGeneration);
         Assert.False(workspace.LeftDocument.IsDirty);
         Assert.Same(result, workspace.Result);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OpeningEmptyFilesIsAComparisonRequest(bool live)
+    {
+        using var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero) { LiveComparison = live };
+        var version = new FileVersion(0, DateTime.UtcNow, "test");
+        workspace.LoadFiles(new LoadedTextFile("left.txt", "", TextFileEncoding.Utf8, version),
+            new LoadedTextFile("right.txt", "", TextFileEncoding.Utf8, version));
+        if (!live)
+        {
+            Assert.Equal(ComparisonActivity.NeedsComparison, workspace.Activity);
+            await workspace.CompareNowAsync();
+        }
+        await workspace.PendingComparison;
+        Assert.Equal(ComparisonStatus.Identical, workspace.Result!.Status);
     }
 }

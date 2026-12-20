@@ -194,7 +194,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
             ComparisonStatus.EqualWithFilters => "Equal with active filters",
             _ => ChangeCount == 1 ? "1 changed block" : $"{ChangeCount:N0} changed blocks"
         },
-        _ => "Paste or type text to compare"
+        _ => "Open, drop, paste or type text to compare"
     };
 
     public string NavigationText => SelectedChangeIndex >= 0
@@ -295,7 +295,16 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         if (inputs == Inputs)
         {
             if (leftOriginChanged || rightOriginChanged)
-                Notify();
+            {
+                if (LiveComparison && !IsBusy && Result is null)
+                    StartComparison(_debounce, automatic: true);
+                else
+                {
+                    if (!LiveComparison && Activity == ComparisonActivity.Idle)
+                        Activity = ComparisonActivity.NeedsComparison;
+                    Notify();
+                }
+            }
             return;
         }
         Inputs = inputs;

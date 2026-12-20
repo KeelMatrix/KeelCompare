@@ -45,4 +45,53 @@ public class ChangesOnlyProjectionTests
         Assert.Equal(0, empty.Count);
         Assert.Equal(-1, empty.IndexOfRow(0));
     }
+
+    [Fact]
+    public void RandomizedProjectionsCoverEveryOriginalRowBeforeAndAfterExpansion()
+    {
+        var random = new Random(72);
+        var comparer = new TextComparer();
+        for (int trial = 0; trial < 80; trial++)
+        {
+            var left = new List<string>();
+            var right = new List<string>();
+            int count = random.Next(15, 120);
+            for (int i = 0; i < count; i++)
+            {
+                string original = i % 11 == 0 ? "" : $"row {i}";
+                left.Add(original);
+                switch (random.Next(10))
+                {
+                    case 0: break;
+                    case 1: right.Add($"replacement {i}"); break;
+                    case 2: right.Add($"inserted {i}"); right.Add(original); break;
+                    default: right.Add(original); break;
+                }
+            }
+            var alignment = LineAlignment.Create(comparer.Compare(string.Join('\n', left), string.Join('\n', right),
+                new ComparisonOptions(IgnoreBlankLines: trial % 2 == 0)));
+            var projection = new ChangesOnlyProjection(alignment);
+            var initial = Enumerable.Range(0, projection.Count).Select(projection.At).ToArray();
+            int cursor = 0;
+            foreach (var entry in initial)
+            {
+                Assert.Equal(cursor, entry.Row);
+                int rows = Math.Max(1, entry.HiddenCount);
+                for (int row = cursor; row < cursor + rows; row++)
+                {
+                    Assert.Equal(entry, projection.At(projection.IndexOfRow(row)));
+                    if (entry.HiddenCount > 0) Assert.Equal(-1, alignment.Rows[row].ChangeIndex);
+                }
+                cursor += rows;
+            }
+            Assert.Equal(alignment.Rows.Length, cursor);
+            foreach (var gap in initial.Where(entry => entry.HiddenCount > 0))
+                Assert.True(projection.Expand(gap.Row));
+            Assert.Equal(alignment.Rows.Length, projection.Count);
+            for (int row = 0; row < projection.Count; row++)
+                Assert.Equal(new ChangesOnlyProjection.Entry(row, 0), projection.At(row));
+            projection.CollapseAll();
+            Assert.Equal(initial, Enumerable.Range(0, projection.Count).Select(projection.At));
+        }
+    }
 }

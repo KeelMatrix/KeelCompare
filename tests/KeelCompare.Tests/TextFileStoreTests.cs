@@ -102,6 +102,24 @@ public sealed class TextFileStoreTests : IDisposable
         Assert.Equal("mine", await File.ReadAllTextAsync(path));
     }
 
+    [Fact]
+    public async Task VersionGuardDetectsSameLengthChangesWithRestoredTimestamp()
+    {
+        string path = FilePath("same-size.txt");
+        var original = await TextFileStore.SaveAsync(path, "old", TextFileEncoding.Utf8, false);
+        await File.WriteAllTextAsync(path, "new");
+        File.SetLastWriteTimeUtc(path, original.LastWriteTimeUtc);
+        var actual = (await FileVersion.ReadAsync(path))!.Value;
+        Assert.Equal(original.Length, actual.Length);
+        Assert.Equal(original.LastWriteTimeUtc, actual.LastWriteTimeUtc);
+        Assert.NotEqual(original.Sha256, actual.Sha256);
+
+        var conflict = await Assert.ThrowsAsync<FileVersionConflictException>(() =>
+            TextFileStore.SaveAsync(path, "mine", TextFileEncoding.Utf8, true, original));
+        Assert.Equal(actual, conflict.ActualVersion);
+        Assert.Equal("new", await File.ReadAllTextAsync(path));
+    }
+
     [Theory]
     [InlineData("", "No line endings")]
     [InlineData("a\r\nb\r\n", "CRLF")]

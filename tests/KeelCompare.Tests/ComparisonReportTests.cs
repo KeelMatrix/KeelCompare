@@ -39,6 +39,19 @@ public class ComparisonReportTests
     }
 
     [Fact]
+    public void HtmlDistinguishesChangesWithoutRelyingOnColor()
+    {
+        var alignment = LineAlignment.Create(new TextComparer().Compare("old\nanchor\nremoved\nend\n",
+            "new\nanchor\nend\nadded\n", new ComparisonOptions()));
+        using var writer = new StringWriter();
+        ComparisonReport.WriteHtml(writer, alignment, "left", "right");
+        string html = writer.ToString();
+        Assert.Contains("aria-label=\"Replacement\">~", html);
+        Assert.Contains("aria-label=\"Removed from right\">−", html);
+        Assert.Contains("aria-label=\"Added on right\">+", html);
+    }
+
+    [Fact]
     public void CancelledReportsDoNotWriteEvenWhenTheComparisonIsEmpty()
     {
         var alignment = LineAlignment.Create(new TextComparer().Compare("", "", new ComparisonOptions()));

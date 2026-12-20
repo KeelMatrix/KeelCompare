@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace KeelCompare.Application;
@@ -67,19 +68,45 @@ public static class TextFileEncodings
     }
 }
 
-public readonly record struct FileVersion(long Length, DateTime LastWriteTimeUtc)
+public readonly record struct FileVersion(long Length, DateTime LastWriteTimeUtc, string Sha256)
 {
-    public static FileVersion? Read(string path)
+    internal static (long Length, DateTime LastWriteTimeUtc) Stamp(FileStream stream) =>
+        (stream.Length, File.GetLastWriteTimeUtc(stream.SafeFileHandle));
+
+    internal static bool MatchesPathStamp(string path, (long Length, DateTime LastWriteTimeUtc) stamp)
     {
         var info = new FileInfo(path);
-        return info.Exists ? new FileVersion(info.Length, info.LastWriteTimeUtc) : null;
+        return info.Exists && info.Length == stamp.Length && info.LastWriteTimeUtc == stamp.LastWriteTimeUtc;
+    }
+
+    internal static FileVersion FromHash((long Length, DateTime LastWriteTimeUtc) stamp, byte[] hash) =>
+        new(stamp.Length, stamp.LastWriteTimeUtc, Convert.ToHexString(hash));
+
+    public static async Task<FileVersion?> ReadAsync(string path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                bufferSize: 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var stamp = Stamp(stream);
+            byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+            if (Stamp(stream) != stamp || !MatchesPathStamp(path, stamp))
+                throw new IOException($"The file changed while checking its contents: {path}");
+            return FromHash(stamp, hash);
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
     }
 }
 
 public sealed record LoadedTextFile(string Path, string Text, TextFileEncoding Encoding, FileVersion Version);
 
-public sealed class FileVersionConflictException(string path)
-    : IOException($"The file changed on disk since it was opened or saved: {path}");
+public sealed class FileVersionConflictException(string path, FileVersion? actualVersion = null)
+    : IOException($"The file changed on disk since it was opened or saved: {path}")
+{
+    public FileVersion? ActualVersion { get; } = actualVersion;
+}
 
 /// <summary>Strict Unicode text I/O, preserving BOM choice and original line terminators.</summary>
 public static class TextFileStore
@@ -90,15 +117,19 @@ public static class TextFileStore
         string fullPath = Path.GetFullPath(path);
         await using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
             bufferSize: 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var version = FileVersion.Read(fullPath) ?? throw new FileNotFoundException("The file no longer exists.", fullPath);
+        var stamp = FileVersion.Stamp(stream);
         byte[] prefix = new byte[(int)Math.Min(4, stream.Length)];
         await stream.ReadExactlyAsync(prefix, cancellationToken).ConfigureAwait(false);
         var (encoding, bomLength) = Detect(prefix);
-        stream.Position = bomLength;
+        stream.Position = 0;
+        using var hash = SHA256.Create();
         string text;
         try
         {
-            using var reader = new StreamReader(stream, encoding.Strict(false), detectEncodingFromByteOrderMarks: false,
+            // Hash the same bytes passed to the strict decoder, including any BOM.
+            using var hashingStream = new CryptoStream(stream, hash, CryptoStreamMode.Read, leaveOpen: true);
+            await hashingStream.ReadExactlyAsync(prefix.AsMemory(0, bomLength), cancellationToken).ConfigureAwait(false);
+            using var reader = new StreamReader(hashingStream, encoding.Strict(false), detectEncodingFromByteOrderMarks: false,
                 bufferSize: 16 * 1024, leaveOpen: true);
             text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -109,10 +140,10 @@ public static class TextFileStore
 
         if (text.AsSpan().Contains('\0'))
             throw new InvalidDataException("The file contains null characters and may be binary.");
-        if (FileVersion.Read(fullPath) != version)
+        if (FileVersion.Stamp(stream) != stamp || !FileVersion.MatchesPathStamp(fullPath, stamp))
             throw new FileVersionConflictException(fullPath);
 
-        return new LoadedTextFile(fullPath, text, encoding, version);
+        return new LoadedTextFile(fullPath, text, encoding, FileVersion.FromHash(stamp, hash.Hash!));
     }
 
     public static Task<FileVersion> SaveAsync(string path, string text, TextFileEncoding encoding, bool overwrite,
@@ -147,12 +178,20 @@ public static class TextFileStore
                 await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            var written = await FileVersion.ReadAsync(temporary, cancellationToken).ConfigureAwait(false)
+                ?? throw new IOException("Could not inspect the temporary file.");
+            if (expectedVersion.HasValue)
+            {
+                var actual = await FileVersion.ReadAsync(fullPath, cancellationToken).ConfigureAwait(false);
+                if (actual != expectedVersion)
+                    throw new FileVersionConflictException(fullPath, actual);
+            }
             cancellationToken.ThrowIfCancellationRequested();
-            if (expectedVersion.HasValue && FileVersion.Read(fullPath) != expectedVersion)
-                throw new FileVersionConflictException(fullPath);
             File.Move(temporary, fullPath, overwrite);
             committed = true;
-            return FileVersion.Read(fullPath) ?? throw new IOException("Could not inspect the saved file.");
+            // Keep the fingerprint of our own write. An external writer may
+            // change the destination again immediately after the replacement.
+            return written;
         }
         finally
         {
