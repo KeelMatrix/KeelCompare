@@ -16,7 +16,7 @@ internal sealed class SequenceDiff(TokenSequence left, TokenSequence right, Canc
         return diff._edits;
     }
 
-    private void Visit(int a, int aEnd, int b, int bEnd)
+    private void Visit(int a, int aEnd, int b, int bEnd, bool allowAnchors = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         while (a < aEnd && b < bEnd && left.Matches(a, right, b))
@@ -61,9 +61,24 @@ internal sealed class SequenceDiff(TokenSequence left, TokenSequence right, Canc
         }
         else if (Math.Abs(n - m) <= 2 * MaxRadius && Bisect(a, n, b, m) is { } split)
         {
-            Visit(a, a + split.X, b, b + split.Y);
-            Visit(a + split.X, aEnd, b + split.Y, bEnd);
+            Visit(a, a + split.X, b, b + split.Y, allowAnchors);
+            Visit(a + split.X, aEnd, b + split.Y, bEnd, allowAnchors);
             return;
+        }
+        else if (allowAnchors)
+        {
+            var anchors = OrderedAnchors.Find(left, a, n, right, b, m, cancellationToken);
+            if (anchors.Count != 0)
+            {
+                foreach (var (x, y) in anchors)
+                {
+                    Visit(a, x, b, y, false);
+                    a = x + 1;
+                    b = y + 1;
+                }
+                Visit(a, aEnd, b, bEnd, false);
+                return;
+            }
         }
 
         Add(a, aEnd, b, bEnd);
@@ -93,6 +108,8 @@ internal sealed class SequenceDiff(TokenSequence left, TokenSequence right, Canc
         Span<int> forward = stackalloc int[2 * limit + 3];
         Span<int> backward = stackalloc int[2 * limit + 3];
         int delta = n - m;
+        // Repeated runs can otherwise be scanned again on hundreds of diagonals.
+        long remainingMatches = Math.Max(1_000_000L, 6L * (n + (long)m));
 
         for (int d = 0; d <= limit; d++)
         {
@@ -111,6 +128,7 @@ internal sealed class SequenceDiff(TokenSequence left, TokenSequence right, Canc
                         : k == -d || (k != d && current[index - 1] < current[index + 1])
                             ? current[index + 1] : current[index - 1] + 1;
                     int y = x - k;
+                    int start = x;
                     while (x < n && y < m && left.Matches(
                         reverse ? a + n - x - 1 : a + x,
                         right, reverse ? b + m - y - 1 : b + y))
@@ -121,6 +139,9 @@ internal sealed class SequenceDiff(TokenSequence left, TokenSequence right, Canc
                             cancellationToken.ThrowIfCancellationRequested();
                     }
                     current[index] = x;
+                    remainingMatches -= x - start;
+                    if (remainingMatches < 0)
+                        return null;
 
                     // Odd edit distances cross on the forward pass, even on the reverse.
                     int opposite = delta - k;
