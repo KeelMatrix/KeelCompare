@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/bench/">
+    <Project Path="bench/KeelCompare.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/KeelCompare.Core/KeelCompare.Core.csproj" />
     <Project Path="src/KeelCompare.Application/KeelCompare.Application.csproj" />

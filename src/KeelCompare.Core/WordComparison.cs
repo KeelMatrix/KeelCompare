@@ -13,8 +13,19 @@ public sealed class WordComparison
     internal WordComparison(ComparisonResult comparison, LineChange block, CancellationToken cancellationToken)
     {
         _comparison = comparison;
-        var left = new WordSequence(comparison.Left, block.Left.Text, comparison.Options, cancellationToken);
-        var right = new WordSequence(comparison.Right, block.Right.Text, comparison.Options, cancellationToken);
+        var a = block.Left.Text;
+        var b = block.Right.Text;
+        if ((a.Length == 0 || b.Length == 0) &&
+            !comparison.Options.IgnoreBlankLines && !comparison.Options.IgnoreTrailingWhitespace)
+        {
+            Changes = [new TextChange(a, b)];
+            return;
+        }
+
+        var edges = WordSequence.SharedWords(comparison.Left.AsSpan(a.Start, a.Length),
+            comparison.Right.AsSpan(b.Start, b.Length), comparison.Options, cancellationToken);
+        var left = new WordSequence(comparison.Left, edges.Trim(a), comparison.Options, cancellationToken);
+        var right = new WordSequence(comparison.Right, edges.Trim(b), comparison.Options, cancellationToken);
         var edits = SequenceDiff.Compare(left, right, cancellationToken);
         var changes = ImmutableArray.CreateBuilder<TextChange>(edits.Count);
         foreach (var edit in edits)
@@ -45,8 +56,10 @@ public sealed class WordComparison
         if (word.Left.Length == 0 || word.Right.Length == 0)
             return [word];
 
-        var left = new GraphemeSequence(_comparison.Left, word.Left, _comparison.Options, cancellationToken);
-        var right = new GraphemeSequence(_comparison.Right, word.Right, _comparison.Options, cancellationToken);
+        var edges = GraphemeSequence.SharedElements(_comparison.Left.AsSpan(word.Left.Start, word.Left.Length),
+            _comparison.Right.AsSpan(word.Right.Start, word.Right.Length), cancellationToken);
+        var left = new GraphemeSequence(_comparison.Left, edges.Trim(word.Left), _comparison.Options, cancellationToken);
+        var right = new GraphemeSequence(_comparison.Right, edges.Trim(word.Right), _comparison.Options, cancellationToken);
         var edits = SequenceDiff.Compare(left, right, cancellationToken);
         var changes = ImmutableArray.CreateBuilder<TextChange>(edits.Count);
         foreach (var edit in edits)

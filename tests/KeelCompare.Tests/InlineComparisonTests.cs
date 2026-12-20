@@ -108,6 +108,33 @@ public class InlineComparisonTests
     }
 
     [Fact]
+    public void IgnoringSpacesNeverCutsAUnicodePrependCluster()
+    {
+        const string left = "\u0600   \n";
+        const string right = "X\n";
+        var words = _comparer.Compare(left, right,
+            new ComparisonOptions(IgnoreTrailingWhitespace: true)).CompareWords(0);
+        var change = Assert.Single(words.CompareCharacters(0));
+        Assert.Equal("\u0600 ", Slice(left, change.Left));
+    }
+
+    [Theory]
+    [InlineData("a", "x", "z")]
+    [InlineData("e\u0301", "a\u0301", "a\u0300")]
+    [InlineData("中", "a\u0301", "a\u0301\u0308")]
+    [InlineData("plain text ", "👉🏾", "👉🏻")]
+    [InlineData("abc ", "left\r\nright", "left\nright")]
+    [InlineData("hello ", "extra ", "")]
+    public void LongInputsTrimOnlyWholeTokens(string repeated, string removed, string added)
+    {
+        string run = string.Concat(Enumerable.Repeat(repeated, 5000));
+        string left = run + removed + run + "\r\n";
+        string right = run + added + run + "\r\n";
+        var result = _comparer.Compare(left, right, new ComparisonOptions());
+        CheckHierarchy(left, right, result);
+    }
+
+    [Fact]
     public void InvalidUtf16RemainsLossless()
     {
         const string left = "a\ud83db\ufffd";

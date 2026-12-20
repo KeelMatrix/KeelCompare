@@ -34,6 +34,48 @@ internal sealed class GraphemeSequence : TokenSequence
 
     public override int Count => _starts?.Count ?? _range.Length;
 
+    public static CommonEdges SharedElements(ReadOnlySpan<char> left, ReadOnlySpan<char> right,
+        CancellationToken cancellationToken)
+    {
+        if (Math.Min(left.Length, right.Length) < 4096)
+            return default;
+
+        var (prefix, suffix) = CommonEdges.Find(left, right, cancellationToken);
+        if (prefix + suffix < 4096)
+            return default;
+        // These ranges are single words or runs without line breaks.
+        if (Ascii.IsValid(left) && Ascii.IsValid(right))
+            return new CommonEdges(prefix, suffix);
+
+        // A common UTF-16 suffix can begin inside a cluster (even in the
+        // middle of a regional indicator pair). Walk forward on both sides
+        // until the remaining spans begin at matching grapheme boundaries.
+        int start = 0, steps = 0;
+        while (start < prefix)
+        {
+            if ((steps++ & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            int length = NextLength(left[start..]);
+            if (length > prefix - start || length != NextLength(right[start..]))
+                break;
+            start += length;
+        }
+
+        if (suffix < 1024)
+            return new CommonEdges(start, 0);
+        int x = start, y = start;
+        while (left.Length - x > suffix || left.Length - x != right.Length - y)
+        {
+            if ((steps++ & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            if (left.Length - x >= right.Length - y)
+                x += NextLength(left[x..]);
+            else
+                y += NextLength(right[y..]);
+        }
+        return new CommonEdges(start, left.Length - x);
+    }
+
     protected override ReadOnlySpan<char> Key(int index, out int ending)
     {
         ending = 0;

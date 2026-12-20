@@ -28,6 +28,38 @@ internal sealed class WordSequence : TokenSequence
 
     public override int Count => _tokens.Count;
 
+    public static CommonEdges SharedWords(ReadOnlySpan<char> left, ReadOnlySpan<char> right,
+        ComparisonOptions options, CancellationToken cancellationToken)
+    {
+        // In long prose a single changed line can contain hundreds of thousands
+        // of tokens. Only trim where it cannot affect filtering or segmentation.
+        if (Math.Min(left.Length, right.Length) < 4096 || options.IgnoreBlankLines ||
+            options.IgnoreTrailingWhitespace)
+            return default;
+
+        var (prefix, suffix) = CommonEdges.Find(left, right, cancellationToken);
+        int minPrefix = Math.Max(0, prefix - 256);
+        while (prefix > minPrefix && (!Boundary(left, prefix) || !Boundary(right, prefix)))
+            prefix--;
+        int minSuffix = Math.Max(0, suffix - 256);
+        while (suffix > minSuffix && (!Boundary(left, left.Length - suffix) || !Boundary(right, right.Length - suffix)))
+            suffix--;
+        return new CommonEdges(prefix == minPrefix ? 0 : prefix, suffix == minSuffix ? 0 : suffix);
+
+        // A short ASCII neighborhood guarantees that no preceding Unicode
+        // prepend character or following combining mark can join this pair.
+        static bool Boundary(ReadOnlySpan<char> text, int i)
+        {
+            if (i == 0 || i == text.Length)
+                return true;
+            if (!char.IsAscii(text[i]) || !char.IsAscii(text[i - 1]) || (i > 1 && !char.IsAscii(text[i - 2]))
+                || (text[i - 1] == '\r' && text[i] == '\n'))
+                return false;
+            var previous = Classify(text[(i - 1)..]);
+            return previous == Kind.Symbol || previous != Classify(text[i..]);
+        }
+    }
+
     public bool IsEnding(int index) => SourceLine.IsBreak(Text[_tokens[index].Start]);
 
     protected override ReadOnlySpan<char> Key(int index, out int ending)

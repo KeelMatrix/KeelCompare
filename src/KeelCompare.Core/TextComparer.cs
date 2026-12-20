@@ -51,8 +51,13 @@ public sealed class TextComparer : ITextComparer
         if (string.Equals(left, right, StringComparison.Ordinal))
             return new ComparisonResult(left, right, options, ComparisonStatus.Identical, []);
 
-        var a = new LineSequence(left, options, cancellationToken);
-        var b = new LineSequence(right, options, cancellationToken);
+        // When blank lines are filtered, retain the physical gaps so insertion
+        // points still land on the next visible line, or at the real EOF.
+        var edges = options.IgnoreBlankLines ? default : SourceLine.SharedLines(left, right, cancellationToken);
+        int firstLine = edges.Prefix == 0 ? 0
+            : SourceLine.Read(left, new TextRange(0, edges.Prefix), options, cancellationToken).Count();
+        var a = new LineSequence(left, options, cancellationToken, edges, firstLine);
+        var b = new LineSequence(right, options, cancellationToken, edges, firstLine);
         var edits = SequenceDiff.Compare(a, b, cancellationToken);
         var changes = ImmutableArray.CreateBuilder<LineChange>(edits.Count);
         foreach (var edit in edits)
