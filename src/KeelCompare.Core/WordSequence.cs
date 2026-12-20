@@ -68,6 +68,23 @@ internal sealed class WordSequence : TokenSequence
     public bool CanExtendRun(int index, int limit) => index < limit && !IsEnding(index) &&
         _tokens[index].Start == _tokens[index - 1].End;
 
+    public int WordPartLength(int index, int limit, CancellationToken cancellationToken)
+    {
+        if (index >= limit || IsEnding(index) || !Options.IgnoreAllWhitespace)
+            return 1;
+        var first = _tokens[index];
+        if (Classify(Text.AsSpan(first.Start, first.Length)) != Kind.Word)
+            return 1;
+        int end = index + 1;
+        while (CanExtendRun(end, limit) && Classify(Text.AsSpan(_tokens[end].Start, _tokens[end].Length)) == Kind.Word)
+        {
+            if ((end & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            end++;
+        }
+        return end - index;
+    }
+
     protected override ReadOnlySpan<char> Key(int index, out int ending)
     {
         var token = _tokens[index];

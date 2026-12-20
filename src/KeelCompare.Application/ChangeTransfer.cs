@@ -38,11 +38,45 @@ public static class ChangeTransfer
         return TransferIgnoringBlanks(source, sourceRange, target, targetRange);
     }
 
+    internal static TextEdit CreateLine(LineAlignment alignment, int rowIndex, ComparisonSide destination)
+    {
+        var row = alignment.Rows[rowIndex];
+        bool toLeft = destination == ComparisonSide.Left;
+        var source = toLeft ? alignment.Right : alignment.Left;
+        var target = toLeft ? alignment.Left : alignment.Right;
+        int sourceLine = toLeft ? row.RightLine : row.LeftLine;
+        int targetLine = toLeft ? row.LeftLine : row.RightLine;
+        var range = targetLine >= 0 ? target.Lines[targetLine].Text
+            : new TextRange(alignment.OffsetAtRow(destination, rowIndex), 0);
+        string replacement = sourceLine >= 0
+            ? source.Text.Substring(source.Lines[sourceLine].Start, source.Lines[sourceLine].Text.Length)
+            : string.Empty;
+
+        if (sourceLine >= 0)
+        {
+            // Keep an added line independent from an unterminated destination
+            // line, and keep subsequent destination lines independent.
+            if (range.Start == target.Text.Length && target.Lines.Length > 0 &&
+                target.Lines[^1].Ending.Length == 0)
+                replacement = ChooseEnding(target, source) + replacement;
+            if (source.Lines[sourceLine].Ending.Length == 0 && range.End < target.Text.Length)
+            {
+                var ending = targetLine >= 0 ? target.Lines[targetLine].Ending : default;
+                replacement += ending.Length > 0 ? target.Text.Substring(ending.Start, ending.Length)
+                    : ChooseEnding(target, source);
+            }
+        }
+
+        string separator = alignment.Comparison.Options is { IgnoreAllWhitespace: true, IgnoreLineEndings: false }
+            ? " " : "\r";
+        return new TextEdit(range, ProtectLineBoundaries(target.Text, range, replacement, separator));
+    }
+
     private static string ProtectLineBoundaries(string target, TextRange range, string replacement, string separator = "\r")
     {
         char previous = range.Start > 0 ? target[range.Start - 1] : '\0';
-        // A copied LF-only line must remain a separate physical line after a
-        // preceding lone CR. Using CRLF for that line preserves the comparison.
+        // Keep a copied LF-only line separate after a lone CR. A space
+        // preserves both original terminators when whitespace is ignored.
         if (previous == '\r' && replacement.Length > 0 && replacement[0] == '\n')
             replacement = separator + replacement;
 

@@ -35,20 +35,32 @@ public partial class MainWindow : Window
     private InlineDetailLevel _lastDetailLevel = InlineDetailLevel.Words;
     private int _compareInspectionVersion;
 
-    public MainWindow() : this(new WorkspaceViewModel(new TextComparer()), preferencesStore: new ViewPreferencesStore(
-        Environment.GetEnvironmentVariable("KEELCOMPARE_PREFERENCES_PATH") ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeelMatrix", "KeelCompare", "view-preferences.json")))
+    private static string PreferencesPath => Environment.GetEnvironmentVariable("KEELCOMPARE_PREFERENCES_PATH") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeelMatrix", "KeelCompare", "view-preferences.json");
+
+    private static string SettingsPath(string name) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(PreferencesPath))!, name);
+
+    public MainWindow() : this(new WorkspaceViewModel(new TextComparer()),
+        preferencesStore: new ViewPreferencesStore(PreferencesPath),
+        presets: new ComparisonPresets(SettingsPath("comparison-presets.json")),
+        recentPairs: new RecentPairs(SettingsPath("recent-pairs.json")))
     {
     }
 
-    internal MainWindow(WorkspaceViewModel workspace, IFileInteraction? fileInteraction = null, ViewPreferencesStore? preferencesStore = null)
+    internal MainWindow(WorkspaceViewModel workspace, IFileInteraction? fileInteraction = null, ViewPreferencesStore? preferencesStore = null,
+        ComparisonPresets? presets = null, RecentPairs? recentPairs = null)
     {
         _workspace = workspace;
         _preferencesStore = preferencesStore;
+        _presets = presets ?? new ComparisonPresets();
+        _recentPairs = recentPairs ?? new RecentPairs();
         InitializeComponent();
         DataContext = workspace;
         InitializeFiles(fileInteraction);
         InitializeViewControls();
+        RefreshPresets();
+        InitializeRecentPairs();
         AutomationProperties.SetName(LeftEditor.TextArea, "Left text editor");
         AutomationProperties.SetName(RightEditor.TextArea, "Right text editor");
 
@@ -109,6 +121,7 @@ public partial class MainWindow : Window
 
         if (openedFile && _reviewMode)
             SetAlignedView(false);
+        SynchronizePresetSelection();
         AlignedViewCheck.IsEnabled = _reviewMode || _workspace.HasResult;
         QueueVisibleDetails();
         if (_lastDetailLevel != _workspace.DetailLevel)
@@ -504,6 +517,10 @@ public partial class MainWindow : Window
         {
             _ = CompareAndInspectAsync();
         }
+        else if (key == Key.M && modifiers == ModifierKeys.Control && _workspace.HasSelectedChange)
+        {
+            _ = MergeSelectedPartAsync();
+        }
         else if (key == Key.F6 && modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
             CycleFocus(modifiers == ModifierKeys.None);
@@ -542,6 +559,7 @@ public partial class MainWindow : Window
         SaveViewPreferences();
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         _files.Changed -= OnFileStateChanged;
+        _files.PairAccessed -= OnPairAccessed;
         _workspace.PropertyChanged -= OnWorkspaceChanged;
         LeftEditor.TextChanged -= OnTextChanged;
         RightEditor.TextChanged -= OnTextChanged;

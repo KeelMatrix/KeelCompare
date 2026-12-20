@@ -47,6 +47,30 @@ public sealed class WorkspaceFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task ReopeningRecentPairUsesAtomicReadAndUnsavedPrompts()
+    {
+        using var workspace = Workspace();
+        string left = await Create("recent-left.txt", "left");
+        string right = await Create("recent-right.txt", "right");
+        var pair = new RecentComparisonPair(left, right);
+        var interaction = new Interaction { Unsaved = UnsavedDecision.Cancel };
+        var files = new WorkspaceFiles(workspace, interaction);
+        var accessed = new List<RecentComparisonPair>();
+        files.PairAccessed += accessed.Add;
+        workspace.SetTexts("draft", "");
+        Assert.False(await files.ReopenPairAsync(pair));
+        Assert.Empty(accessed);
+        Assert.Equal("draft", workspace.Inputs.LeftText);
+        interaction.Unsaved = UnsavedDecision.Discard;
+        Assert.True(await files.ReopenPairAsync(pair));
+        Assert.Equal(pair, Assert.Single(accessed));
+        File.Delete(right);
+        Assert.False(await files.ReopenPairAsync(pair));
+        Assert.Single(accessed);
+        Assert.Equal("right", workspace.Inputs.RightText);
+    }
+
+    [Fact]
     public async Task SaveAsRequiresOverwriteApprovalAndSaveDetectsExternalChanges()
     {
         using var workspace = Workspace();

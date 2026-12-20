@@ -102,6 +102,12 @@
                     <MenuItem Header="Open _left…" Click="OnOpenLeft" />
                     <MenuItem Header="Open _right…" Click="OnOpenRight" />
                     <MenuItem Header="Open _pair…" InputGestureText="Ctrl+Shift+O" Click="OnOpenPair" />
+                    <MenuItem x:Name="RecentPairsMenu" Header="Recent comparison _pairs">
+                        <MenuItem x:Name="RememberPairsMenu" Header="_Remember file pairs" IsCheckable="True" Click="OnRememberPairs"
+                                  ToolTip="Store up to ten recently opened file pairs on this device" />
+                        <MenuItem x:Name="ClearPairsMenu" Header="_Clear history" Click="OnClearPairs" />
+                        <Separator />
+                    </MenuItem>
                     <Separator />
                     <MenuItem Header="_Save active pane" InputGestureText="Ctrl+S" Click="OnSaveActive" />
                     <MenuItem Header="Save active pane _as…" InputGestureText="Ctrl+Shift+S" Click="OnSaveActiveAs" />
@@ -120,6 +126,9 @@
                     <MenuItem Header="Find in _right pane" Click="OnFindRight" />
                     <MenuItem Header="Find _next" InputGestureText="F3" Click="OnFindNext" />
                     <MenuItem Header="Find _previous" InputGestureText="Shift+F3" Click="OnFindPrevious" />
+                    <Separator />
+                    <MenuItem Header="_Merge part of selected change…" InputGestureText="Ctrl+M" Click="OnMergeParts"
+                              IsEnabled="{Binding HasSelectedChange}" />
                 </MenuItem>
                 <MenuItem Header="_View">
                     <MenuItem x:Name="WordWrapMenu" Header="_Word wrap in editors" IsCheckable="True" Checked="OnWordWrap" Unchecked="OnWordWrap" />
@@ -178,6 +187,7 @@
 
         <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="6" BorderThickness="1"
                 BorderBrush="{DynamicResource PanelBorder}" Padding="12,8" Margin="0,0,0,10">
+            <StackPanel>
             <WrapPanel VerticalAlignment="Center">
                 <TextBlock Text="Ignore" FontWeight="SemiBold" Margin="0,0,16,0" VerticalAlignment="Center" />
                 <CheckBox x:Name="IgnoreCaseCheck" Content="Case" IsChecked="{Binding IgnoreCase}" AutomationProperties.Name="Ignore case" />
@@ -187,9 +197,23 @@
                           AutomationProperties.Name="Ignore blank lines" />
                 <CheckBox Content="Line endings" IsChecked="{Binding IgnoreLineEndings}"
                           AutomationProperties.Name="Ignore line endings" />
-                <Button x:Name="ResetFiltersButton" Content="Reset filters" Click="OnResetFilters" IsEnabled="{Binding HasFilters}"
-                        Style="{StaticResource CompactButton}" Margin="0" ToolTip="Compare exactly using all text" />
+                <CheckBox x:Name="IgnoreAllWhitespaceCheck" Content="All whitespace" IsChecked="{Binding IgnoreAllWhitespace}"
+                          AutomationProperties.Name="Ignore all whitespace" ToolTip="Ignore spaces, tabs and Unicode whitespace within physical lines. Line breaks remain significant." />
+                <CheckBox x:Name="NormalizeUnicodeCheck" Content="Normalize Unicode" IsChecked="{Binding NormalizeUnicode}"
+                          AutomationProperties.Name="Normalize Unicode" ToolTip="Treat canonically equivalent Unicode text as equal using NFC." />
             </WrapPanel>
+            <WrapPanel Margin="0,5,0,0">
+                <TextBlock Text="Preset" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <ComboBox x:Name="PresetCombo" SelectionChanged="OnPresetChanged" DisplayMemberPath="Name" Width="220"
+                          VerticalAlignment="Center" AutomationProperties.Name="Comparison preset" />
+                <Button x:Name="SavePresetButton" Content="Save preset…" Click="OnSavePreset" Style="{StaticResource CompactButton}"
+                        Margin="8,0,0,0" ToolTip="Save the current filters as a named preset" />
+                <Button x:Name="DeletePresetButton" Content="Delete preset" Click="OnDeletePreset" Style="{StaticResource CompactButton}"
+                        Margin="8,0,0,0" IsEnabled="False" ToolTip="Delete the selected saved preset" />
+                <Button x:Name="ResetFiltersButton" Content="Reset filters" Click="OnResetFilters" IsEnabled="{Binding HasFilters}"
+                        Style="{StaticResource CompactButton}" Margin="8,0,0,0" ToolTip="Compare exactly using all text" />
+            </WrapPanel>
+            </StackPanel>
         </Border>
 
         <DockPanel Grid.Row="2" Margin="2,0,2,9" MinHeight="28">
@@ -237,6 +261,9 @@
 
         <DockPanel Grid.Row="3" Margin="2,0,2,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="MergePartsButton" Content="Merge part…" Click="OnMergeParts" Margin="0,0,8,0"
+                        IsEnabled="{Binding HasSelectedChange}" ToolTip="Copy a single changed line or word (Ctrl+M)"
+                        ToolTipService.ShowOnDisabled="True" />
                 <Button x:Name="CopyToLeftButton" Content="{Binding CopyToLeftText}" Click="OnCopyToLeft"
                         IsEnabled="{Binding HasSelectedChange}" ToolTip="{Binding CopyToLeftHint}"
                         ToolTipService.ShowOnDisabled="True"

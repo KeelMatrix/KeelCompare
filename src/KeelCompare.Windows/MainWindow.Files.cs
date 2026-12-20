@@ -8,6 +8,7 @@ namespace KeelCompare.Windows;
 public partial class MainWindow
 {
     private WorkspaceFiles _files = null!;
+    private IFileInteraction _fileInteraction = null!;
     private ComparisonSide _activeSide = ComparisonSide.Left;
     private long _leftLoadGeneration;
     private long _rightLoadGeneration;
@@ -21,7 +22,8 @@ public partial class MainWindow
 
     private void InitializeFiles(IFileInteraction? interaction)
     {
-        _files = new WorkspaceFiles(_workspace, interaction ?? new WindowsFileInteraction(this));
+        _fileInteraction = interaction ?? new WindowsFileInteraction(this);
+        _files = new WorkspaceFiles(_workspace, _fileInteraction);
         _files.Changed += OnFileStateChanged;
         LeftEditor.IsKeyboardFocusWithinChanged += (_, _) =>
         {

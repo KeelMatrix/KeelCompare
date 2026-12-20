@@ -1,0 +1,17 @@
+<Window x:Class="KeelCompare.Windows.PresetNameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Save comparison preset" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        SizeToContent="WidthAndHeight" ResizeMode="NoResize" FontFamily="Segoe UI" FontSize="13"
+        Background="{DynamicResource PageBackground}" Foreground="{DynamicResource MainInk}">
+    <StackPanel Margin="22" Width="360">
+        <TextBlock Text="Preset name" Margin="0,0,0,6" />
+        <TextBox x:Name="NameBox" TextChanged="OnNameChanged" MaxLength="60" AutomationProperties.Name="Preset name" />
+        <TextBlock x:Name="NameStatus" TextWrapping="Wrap" MinHeight="24" Margin="0,8,0,8"
+                   Foreground="{DynamicResource MutedInk}" AutomationProperties.LiveSetting="Polite" />
+        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+            <Button x:Name="SaveButton" Content="Save preset" IsDefault="True" Click="OnSave" Padding="12,6" />
+            <Button Content="Cancel" IsCancel="True" Padding="12,6" Margin="8,0,0,0" />
+        </StackPanel>
+    </StackPanel>
+</Window>

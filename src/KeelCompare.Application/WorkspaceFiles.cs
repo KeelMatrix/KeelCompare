@@ -28,6 +28,7 @@ public sealed class WorkspaceFiles
     }
 
     public event EventHandler? Changed;
+    public event Action<RecentComparisonPair>? PairAccessed;
     public bool IsBusy => _operation is not null;
     public string StatusText { get; private set; } = string.Empty;
 
@@ -49,6 +50,9 @@ public sealed class WorkspaceFiles
             throw new InvalidDataException("Select exactly two text files for Open pair.");
         return await OpenPathsAsync(paths[0], paths[1], token);
     });
+
+    public Task<bool> ReopenPairAsync(RecentComparisonPair pair) =>
+        RunAsync("Opening recent pair…", token => OpenPathsAsync(pair.LeftPath, pair.RightPath, token));
 
     public Task<bool> DropAsync(string[] paths, ComparisonSide side) => RunAsync("Opening dropped files…", token =>
         paths.Length switch
@@ -82,11 +86,24 @@ public sealed class WorkspaceFiles
         _workspace.LoadFiles(left, right);
         StatusText = left is not null && right is not null ? "Opened both files"
             : $"Opened {Path.GetFileName((left ?? right)!.Path)}";
+        NotifyPairAccessed();
         return true;
     }
 
     public Task<bool> SaveAsync(ComparisonSide side, bool saveAs = false) =>
-        RunAsync("Saving text…", token => SaveCoreAsync(side, saveAs, token));
+        RunAsync("Saving text…", async token =>
+        {
+            bool saved = await SaveCoreAsync(side, saveAs, token);
+            if (saved)
+                NotifyPairAccessed();
+            return saved;
+        });
+
+    private void NotifyPairAccessed()
+    {
+        if (_workspace.LeftDocument.Path is { } left && _workspace.RightDocument.Path is { } right)
+            PairAccessed?.Invoke(new RecentComparisonPair(left, right));
+    }
 
     private async Task<bool> SaveCoreAsync(ComparisonSide side, bool saveAs, CancellationToken token)
     {

@@ -52,8 +52,10 @@ public sealed class WordComparison
                         maximum++;
                     }
                 }
-                changes.Add(new TextChange(left.TakeRun(ref x, xEnd, ending, maximum),
-                    right.TakeRun(ref y, yEnd, ending, maximum)));
+                int leftMaximum = splitTokens ? left.WordPartLength(x, xEnd, cancellationToken) : maximum;
+                int rightMaximum = splitTokens ? right.WordPartLength(y, yEnd, cancellationToken) : maximum;
+                changes.Add(new TextChange(left.TakeRun(ref x, xEnd, ending, leftMaximum),
+                    right.TakeRun(ref y, yEnd, ending, rightMaximum)));
             }
         }
         Changes = changes.DrainToImmutable();
