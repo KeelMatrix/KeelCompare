@@ -40,6 +40,7 @@ public sealed class LineAlignment
         var left = TextLineIndex.Create(comparison.Left, cancellationToken);
         var right = comparison.Status == ComparisonStatus.Identical ? left
             : TextLineIndex.Create(comparison.Right, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         var rows = ImmutableArray.CreateBuilder<AlignedRow>(Math.Max(left.Lines.Length, right.Lines.Length));
         var leftRows = new int[left.Lines.Length];
         var rightRows = new int[right.Lines.Length];
@@ -54,6 +55,7 @@ public sealed class LineAlignment
             AppendUntil(change.Left.Start + change.Left.Count, change.Right.Start + change.Right.Count, index);
         }
         AppendUntil(left.Lines.Length, right.Lines.Length, -1);
+        cancellationToken.ThrowIfCancellationRequested();
         return new LineAlignment(comparison, left, right, rows.DrainToImmutable(), leftRows, rightRows, changeRows);
 
         void AppendUntil(int leftEnd, int rightEnd, int changeIndex)

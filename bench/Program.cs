@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using KeelCompare.Application;
 using KeelCompare.Core;
 
 var comparer = new TextComparer();
@@ -7,7 +8,10 @@ var options = new ComparisonOptions();
 
 Console.WriteLine($"{"Input",-35} {"Median ms",12} {"Allocated KiB",15} {"Edits",10}");
 string original = Lines(i => $"Row {i}");
-Measure("100k lines, one change", original, Lines(i => i == 50_000 ? "changed" : $"Row {i}"));
+string singleChange = Lines(i => i == 50_000 ? "changed" : $"Row {i}");
+Measure("100k lines, one change", original, singleChange);
+Measure("100k lines + alignment", original, singleChange, align: true);
+Measure("100k identical + alignment", original, original, align: true);
 Measure("100k lines, sparse edits", original, Lines(i => i % 1000 == 0 ? "changed" : $"Row {i}"));
 Measure("100k lines, disjoint", original, Lines(i => $"Other {i}"));
 Measure("100k lines, repeated anchors", Lines(i => i % 2 == 0 ? "old" : "keep"),
@@ -28,7 +32,7 @@ static string Lines(Func<int, string> line)
     return builder.ToString();
 }
 
-void Measure(string name, string left, string right, bool refine = false)
+void Measure(string name, string left, string right, bool refine = false, bool align = false)
 {
     // Medians of warmed calls. Construction of input strings is outside the measurement.
     const int samples = 7;
@@ -41,6 +45,8 @@ void Measure(string name, string left, string right, bool refine = false)
         long start = Stopwatch.GetTimestamp();
         var result = comparer.Compare(left, right, options);
         count = result.Changes.Length;
+        if (align)
+            _ = LineAlignment.Create(result);
         if (refine)
         {
             count = 0;

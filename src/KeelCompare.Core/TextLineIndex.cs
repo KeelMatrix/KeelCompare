@@ -26,7 +26,11 @@ public sealed class TextLineIndex
     {
         ArgumentNullException.ThrowIfNull(text);
         cancellationToken.ThrowIfCancellationRequested();
-        var lines = ImmutableArray.CreateBuilder<TextLine>();
+        // LF and CRLF are the common cases. Sizing their index up front
+        // avoids repeatedly copying a large array during live comparison.
+        int capacity = text.AsSpan().Count('\n') +
+            (text.Length > 0 && !SourceLine.IsBreak(text[^1]) ? 1 : 0);
+        var lines = ImmutableArray.CreateBuilder<TextLine>(capacity);
         var options = new ComparisonOptions(IgnoreBlankLines: true);
         foreach (var line in SourceLine.Read(text, new TextRange(0, text.Length), options, cancellationToken))
         {
