@@ -26,7 +26,11 @@ Use `result.Status` to distinguish `Identical`, `EqualWithFilters` and `Differen
 
 - Ranges are ordered, zero-based and half-open. `TextRange` uses UTF-16 code units, matching .NET string indexing. A zero length marks an insertion point. An empty left side is an addition, an empty right side a removal.
 - `LineRange.Start` and `Count` refer to physical lines. `LineRange.Text` includes their terminators. CRLF is atomic. Lone CR, LF, NEL, line separator and paragraph separator also end lines. Empty text has zero lines. A final terminator creates no extra line.
-- Applying exact changes in reverse document order to the left input yields the right input. Filtered results describe visible differences. A physical line range can enclose ignored blank lines. Inline highlights exclude ignored gaps. A future merge command should preserve those gaps when applying filtered edits.
+- Applying exact changes in reverse document order to the left input yields the right input. Filtered results describe visible differences. A physical line range can enclose ignored blank lines. Inline highlights exclude ignored gaps.
+
+The application builds a `LineAlignment` from each current result using `TextLineIndex`, which recognizes the engine's physical line separators. Alignment rows retain the original line indices and have explicit gaps where a line is missing. The review renders only realized rows and requests inline details for the visible changes and the active block.
+
+`ChangeTransfer` creates a single destination edit using the original offsets. In exact mode it copies the source block's text verbatim. When blank lines are ignored, it copies visible source lines and retains destination blank lines. If a copied final line has no terminator, trailing ignored blanks may move before it so that it remains unterminated. A blank line's terminator may also be extended where necessary to prevent adjacent CR and LF characters from merging into a different visible terminator.
 
 ## Comparison rules
 

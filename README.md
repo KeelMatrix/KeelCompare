@@ -2,7 +2,7 @@
 
 KeelMatrix’s Windows-first desktop app for comparing any two texts locally. No Git repository required.
 
-**Current status.** The Windows preview has two editable, resizable panes, live and manual comparison, line-change highlights, word highlights for the selected change, and comparison filters. Everything is processed locally. See the [development plan](docs/ROADMAP.md) for upcoming features.
+**Current status.** The Windows preview has editable panes, live and manual comparison, all comparison filters, linked scrolling, an aligned review view, word and character highlights, and undoable change transfers. Everything is processed locally. See the [development plan](docs/ROADMAP.md) for upcoming features.
 
 ## Architecture
 
@@ -11,8 +11,8 @@ Dependencies point inward. `Windows → Application → Core`.
 | Project | Target | Responsibility |
 | --- | --- | --- |
 | [Core](src/KeelCompare.Core) | `net10.0` | Cancellable text comparison, original source ranges and on-demand inline changes. |
-| [Application](src/KeelCompare.Application) | `net10.0` | Workspace snapshots, debounced background comparison, filters, change navigation and details. |
-| [Windows](src/KeelCompare.Windows) | `net10.0-windows` | WPF window and AvalonEdit controls, clipboard commands, undo history and viewport rendering. |
+| [Application](src/KeelCompare.Application) | `net10.0` | Workspace snapshots, debounced comparison, row alignment, visible inline details and change transfer plans. |
+| [Windows](src/KeelCompare.Windows) | `net10.0-windows` | WPF window and AvalonEdit controls, linked scroll, virtualized review rows, clipboard commands and undo history. |
 | [Tests](tests/KeelCompare.Tests) | `net10.0` | Portable xUnit tests for Core and Application, with Coverlet for local coverage. |
 | [Windows tests](tests/KeelCompare.Windows.Tests) | `net10.0-windows` | WPF smoke tests for editing commands, rendering, controls and navigation. |
 | [Benchmarks](bench) | `net10.0` | Synthetic workloads for measuring comparison time and managed allocations locally. |
@@ -35,17 +35,19 @@ dotnet run --project src/KeelCompare.Windows -c Release
 1. Type or paste text into the two panes. Each pane has its own undo and redo history. Swap exchanges the texts and Clear empties one pane.
 2. Live compare runs after a 300 ms pause in editing. Turn it off for manual comparison. Compare now runs immediately, and Cancel stops pending work.
 3. Choose the filters you need. Reset filters restores exact comparison. Status and counts describe changed blocks.
-4. Use Previous and Next to inspect a change. The selected block also displays word highlights. Navigation scrolls each editor to its original source offsets while leaving their text intact.
+4. Use Previous and Next to inspect a change. Visible changes have word highlights by default. The Highlights selector switches between words, characters and lines. Character highlights follow complete Unicode text elements.
+5. Link scrolling keeps the editors near corresponding lines when the comparison is current. Turn it off to scroll independently. Aligned review displays matching lines in shared rows, with gaps for additions and removals. Select a changed row or navigate with the same Previous and Next controls, then return to the editors to type.
+6. Use Copy to left or Copy to right to take the selected block from the opposite pane. Each transfer refreshes the comparison immediately and can be undone in the destination pane. With Ignore blank lines enabled, the transfer retains destination blank lines and copies the source's visible lines.
 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+Enter | Compare now |
 | F7 / Shift+F7 | Next / previous change |
-| F6 / Shift+F6 | Cycle focus between the toolbar and both editors |
+| F6 / Shift+F6 | Cycle focus between the toolbar and the editors or aligned review |
 | Ctrl+V / Ctrl+C / Ctrl+X | Paste / copy / cut in the editor |
 | Ctrl+Z / Ctrl+Y | Undo / redo in the editor |
 
-The current gutter follows the editor's CR, LF and CRLF line numbering. The comparison engine also recognizes Unicode line separators and reports absolute text offsets.
+The editor gutter follows AvalonEdit's CR, LF and CRLF line numbering. Aligned review uses the engine's physical lines, including NEL, line separator and paragraph separator. It also shows differing line-ending styles in replaced rows.
 
 ## Test locally on any supported .NET 10 platform
 

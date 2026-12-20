@@ -15,13 +15,13 @@ The first usable version should answer three questions quickly. What changed? Wh
 - [x] Two editable panes with paste, clear, undo, redo and swap. Debounced live comparison, manual comparison and cancellation.
 - [x] All four filters, a one-click reset to exact comparison and the comparison status.
 - [x] Gutter line numbers, additions, removals and replacements with symbols and color.
-- [x] Block counts, current position, Previous and Next with Shift+F7 and F7. Word highlights on the selected block.
+- [x] Block counts, current position, Previous and Next with Shift+F7 and F7.
 - [x] Keyboard focus cycling and accessible labels for the workspace controls.
-- [ ] Align matching lines across the panes, handle Unicode line separators in the gutter and synchronize scrolling with an unlock toggle.
-- [ ] Word highlights for visible changes and a switch for character detail.
-- [ ] Copy one changed block in either direction. Keep each transfer undoable as one edit.
+- [x] Linked scrolling in the editable panes with an unlock toggle. A virtualized aligned review pairs matching lines and shows gaps and original line numbers for all engine-supported separators.
+- [x] Word highlights for visible changes, with character and line highlight modes.
+- [x] Copy one selected changed block in either direction as one undoable edit, preserving ignored destination blank lines. Refresh the comparison after a transfer.
 
-**Tests** — Portable tests cover rapid edits, cancellation, stale results, filters, swap and change navigation. Windows smoke tests exercise the rendered window, clipboard commands, undo history, controls and scrolling to a change. Add transfer tests and complete the keyboard focus and accessibility checks as the preview evolves.
+**Tests** — Portable tests cover rapid edits, cancellation, stale results, filters, row alignment, visible detail and transfers. Windows smoke tests exercise the controls, clipboard, undo history, both scroll directions, aligned review virtualization and transfers. Full keyboard focus and screen-reader checks remain part of the release milestone.
 
 ## 3. Support files and sharing
 
@@ -34,6 +34,7 @@ The first usable version should answer three questions quickly. What changed? Wh
 ## 4. Prepare the Windows release
 
 - Add find in either pane, a changes-only view with expandable context, word wrap, zoom and visible whitespace.
+- Refine Unicode line numbering in the editable gutter.
 - Support light, dark and high-contrast themes. Check screen reader announcements and keyboard-only use.
 - Keep large comparisons cancellable, render only visible rows and measure time and memory on representative large files. Package a Windows build for local installation.
 
