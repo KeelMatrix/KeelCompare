@@ -44,6 +44,17 @@ public sealed class TextFileStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task SavingLeadingBomCharacterPreservesItWhenReopened()
+    {
+        string path = FilePath("leading.txt");
+        const string text = "\uFEFFfirst character";
+        await TextFileStore.SaveAsync(path, text, TextFileEncoding.Utf8, false);
+        var loaded = await TextFileStore.OpenAsync(path);
+        Assert.Equal(text, loaded.Text);
+        Assert.Equal(TextFileEncoding.Utf8Bom, loaded.Encoding);
+    }
+
+    [Fact]
     public async Task RejectsBinaryMalformedUnicodeAndMissingFiles()
     {
         string path = FilePath("invalid.txt");
@@ -64,6 +75,8 @@ public sealed class TextFileStoreTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => TextFileStore.SaveAsync(path, "replacement", TextFileEncoding.Utf8, false));
         await Assert.ThrowsAsync<EncoderFallbackException>(() =>
             TextFileStore.SaveAsync(path, "\ud800", TextFileEncoding.Utf8, true));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            TextFileStore.SaveAsync(path, "a\0b", TextFileEncoding.Utf8, true));
         using var cancellation = new CancellationTokenSource();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => TextFileStore.WriteAsync(path,
             TextFileEncoding.Utf8, true, null, async (writer, token) =>

@@ -37,4 +37,15 @@ public class ComparisonReportTests
         Assert.Contains("- old [CR]", summary);
         Assert.Contains("+ new [EOF]", summary);
     }
+
+    [Fact]
+    public void CancelledReportsDoNotWriteEvenWhenTheComparisonIsEmpty()
+    {
+        var alignment = LineAlignment.Create(new TextComparer().Compare("", "", new ComparisonOptions()));
+        using var writer = new StringWriter();
+        var token = new CancellationToken(canceled: true);
+        Assert.Throws<OperationCanceledException>(() => ComparisonReport.WriteSummary(writer, alignment, "left", "right", token));
+        Assert.Throws<OperationCanceledException>(() => ComparisonReport.WriteHtml(writer, alignment, "left", "right", token));
+        Assert.Equal(string.Empty, writer.ToString());
+    }
 }

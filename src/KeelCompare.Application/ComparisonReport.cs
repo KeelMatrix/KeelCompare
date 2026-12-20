@@ -17,6 +17,7 @@ public static class ComparisonReport
     public static void WriteSummary(TextWriter writer, LineAlignment alignment, string leftName, string rightName,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var result = alignment.Comparison;
         var counts = ChangeCounts.From(result, cancellationToken);
         writer.WriteLine("KeelCompare comparison");
@@ -53,6 +54,7 @@ public static class ComparisonReport
     public static void WriteHtml(TextWriter writer, LineAlignment alignment, string leftName, string rightName,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var result = alignment.Comparison;
         var counts = ChangeCounts.From(result, cancellationToken);
         writer.Write("""

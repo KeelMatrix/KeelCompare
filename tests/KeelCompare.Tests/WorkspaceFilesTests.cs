@@ -88,6 +88,24 @@ public sealed class WorkspaceFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveReportsTheEncodingActuallyWrittenAndRejectsUnreopenableText()
+    {
+        using var workspace = Workspace();
+        workspace.SetTexts("\uFEFFvisible", "");
+        string path = Path.Combine(_folder, "unicode.txt");
+        var interaction = new Interaction { SavePath = path };
+        var files = new WorkspaceFiles(workspace, interaction);
+        Assert.True(await files.SaveAsync(ComparisonSide.Left));
+        Assert.Equal(TextFileEncoding.Utf8Bom, workspace.LeftDocument.Encoding);
+        Assert.False(workspace.LeftDocument.IsDirty);
+        workspace.SetTexts("contains\0null", "");
+        Assert.False(await files.SaveAsync(ComparisonSide.Left));
+        Assert.True(workspace.LeftDocument.IsDirty);
+        Assert.Single(interaction.Errors);
+        Assert.Equal("\uFEFFvisible", (await TextFileStore.OpenAsync(path)).Text);
+    }
+
+    [Fact]
     public async Task ExportAndClipboardSummaryUseTheCurrentComparison()
     {
         using var workspace = Workspace();

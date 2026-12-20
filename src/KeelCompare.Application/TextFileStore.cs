@@ -37,6 +37,11 @@ public static class TextFileEncodings
         _ => throw new ArgumentOutOfRangeException(nameof(encoding))
     };
 
+    // A leading U+FEFF in BOM-less UTF-8 is indistinguishable from a BOM
+    // on re-open. Emit an actual BOM first to preserve that source character.
+    internal static TextFileEncoding ForSaving(this TextFileEncoding encoding, string text) =>
+        encoding == TextFileEncoding.Utf8 && text.StartsWith('\uFEFF') ? TextFileEncoding.Utf8Bom : encoding;
+
     private static readonly SearchValues<char> Breaks = SearchValues.Create("\r\n\u0085\u2028\u2029");
 
     public static string LineEndings(string text)
@@ -111,9 +116,15 @@ public static class TextFileStore
     }
 
     public static Task<FileVersion> SaveAsync(string path, string text, TextFileEncoding encoding, bool overwrite,
-        FileVersion? expectedVersion = null, CancellationToken cancellationToken = default) =>
-        WriteAsync(path, encoding, overwrite, expectedVersion,
+        FileVersion? expectedVersion = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (text.AsSpan().Contains('\0'))
+            throw new InvalidDataException("The text contains null characters and cannot be saved as a text file.");
+        return WriteAsync(path, encoding.ForSaving(text), overwrite, expectedVersion,
             (writer, token) => writer.WriteAsync(text.AsMemory(), token), cancellationToken);
+    }
 
     /// <summary>Writes to a temporary file in the destination directory before committing the replacement.</summary>
     public static async Task<FileVersion> WriteAsync(string path, TextFileEncoding encoding, bool overwrite,

@@ -83,6 +83,7 @@ public sealed class WorkspaceFiles
     {
         var document = _workspace.GetDocument(side);
         string snapshot = _workspace.GetText(side);
+        var encoding = document.Encoding.ForSaving(snapshot);
         string? path = document.Path;
         bool choosePath = saveAs || path is null;
         if (choosePath)
@@ -102,16 +103,16 @@ public sealed class WorkspaceFiles
         FileVersion version;
         try
         {
-            version = await TextFileStore.SaveAsync(path, snapshot, document.Encoding, overwrite, expected, token);
+            version = await TextFileStore.SaveAsync(path, snapshot, encoding, overwrite, expected, token);
         }
         catch (FileVersionConflictException)
         {
             if (!_interaction.ConfirmOverwrite(path, true))
                 return false;
-            version = await TextFileStore.SaveAsync(path, snapshot, document.Encoding, true, null, token);
+            version = await TextFileStore.SaveAsync(path, snapshot, encoding, true, null, token);
         }
 
-        _workspace.MarkSaved(side, path, document.Encoding, version, snapshot);
+        _workspace.MarkSaved(side, path, encoding, version, snapshot);
         StatusText = $"Saved {Path.GetFileName(path)}";
         return true;
     }
@@ -136,8 +137,6 @@ public sealed class WorkspaceFiles
     public Task<bool> CopySummaryAsync() => RunAsync("Preparing comparison summary…", async token =>
     {
         var alignment = await CurrentAlignmentAsync(token);
-        if (alignment is null)
-            return false;
         var (left, right) = ReportNames();
         string summary = await Task.Run(() => ComparisonReport.Summary(alignment, left, right, token), token);
         token.ThrowIfCancellationRequested();
@@ -158,8 +157,6 @@ public sealed class WorkspaceFiles
             return false;
 
         var alignment = await CurrentAlignmentAsync(token);
-        if (alignment is null)
-            return false;
         var (left, right) = ReportNames();
         Task Write(TextWriter writer, CancellationToken ct) => Task.Run(() =>
         {
@@ -183,7 +180,7 @@ public sealed class WorkspaceFiles
         return true;
     });
 
-    private async Task<LineAlignment?> CurrentAlignmentAsync(CancellationToken token)
+    private async Task<LineAlignment> CurrentAlignmentAsync(CancellationToken token)
     {
         _preparingReport = true;
         try
@@ -195,9 +192,7 @@ public sealed class WorkspaceFiles
             _preparingReport = false;
         }
         token.ThrowIfCancellationRequested();
-        if (_workspace.Alignment is null)
-            _interaction.ShowError("Could not create a current comparison. Compare the texts and try again.");
-        return _workspace.Alignment;
+        return _workspace.Alignment ?? throw new InvalidDataException("Could not create a current comparison. Compare the texts and try again.");
     }
 
     private (string Left, string Right) ReportNames() =>
