@@ -7,11 +7,18 @@ internal sealed class GraphemeSequence : TokenSequence
 {
     private readonly TextRange _range;
     private readonly List<int>? _starts;
+    private readonly List<TextRange>? _filteredRanges;
 
     public GraphemeSequence(string text, TextRange range, ComparisonOptions options, CancellationToken cancellationToken)
-        : base(text, options)
+        : base(text, options, cancellationToken)
     {
         _range = range;
+        if (options.IgnoreAllWhitespace)
+        {
+            _filteredRanges = [];
+            FilteredGraphemes.AddRanges(text, range.Start, range.End, _filteredRanges, cancellationToken);
+            return;
+        }
         var span = text.AsSpan(range.Start, range.Length);
         if (Ascii.IsValid(span) && span.IndexOf("\r\n".AsSpan()) < 0)
             return;
@@ -32,7 +39,7 @@ internal sealed class GraphemeSequence : TokenSequence
         char.IsAscii(text[0]) && text[0] != '\r' && (text.Length == 1 || char.IsAscii(text[1]))
             ? 1 : StringInfo.GetNextTextElementLength(text);
 
-    public override int Count => _starts?.Count ?? _range.Length;
+    public override int Count => _filteredRanges?.Count ?? _starts?.Count ?? _range.Length;
 
     public static CommonEdges SharedElements(ReadOnlySpan<char> left, ReadOnlySpan<char> right,
         CancellationToken cancellationToken)
@@ -85,6 +92,13 @@ internal sealed class GraphemeSequence : TokenSequence
 
     public TextRange Map(int index, int count)
     {
+        if (_filteredRanges is not null)
+        {
+            if (count == 0)
+                return new TextRange(index == 0 ? _range.Start : _filteredRanges[index - 1].End, 0);
+            int first = _filteredRanges[index].Start;
+            return new TextRange(first, _filteredRanges[index + count - 1].End - first);
+        }
         if (_starts is null)
             return new TextRange(_range.Start + index, count);
 

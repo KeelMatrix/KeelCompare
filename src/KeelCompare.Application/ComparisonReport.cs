@@ -160,6 +160,8 @@ public static class ComparisonReport
         if (options.IgnoreTrailingWhitespace) active.Add("Ignore trailing whitespace");
         if (options.IgnoreBlankLines) active.Add("Ignore blank lines");
         if (options.IgnoreLineEndings) active.Add("Ignore line endings");
+        if (options.IgnoreAllWhitespace) active.Add("Ignore all whitespace within lines");
+        if (options.NormalizeUnicode) active.Add("Normalize Unicode (NFC)");
         return active.Count == 0 ? "Exact comparison" : string.Join(", ", active);
     }
 

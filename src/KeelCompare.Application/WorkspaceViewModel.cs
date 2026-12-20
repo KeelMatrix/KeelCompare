@@ -160,7 +160,20 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         set => SetOptions(Inputs.Options with { IgnoreLineEndings = value });
     }
 
-    public bool HasFilters => IgnoreCase || IgnoreTrailingWhitespace || IgnoreBlankLines || IgnoreLineEndings;
+    public bool IgnoreAllWhitespace
+    {
+        get => Inputs.Options.IgnoreAllWhitespace;
+        set => SetOptions(Inputs.Options with { IgnoreAllWhitespace = value });
+    }
+
+    public bool NormalizeUnicode
+    {
+        get => Inputs.Options.NormalizeUnicode;
+        set => SetOptions(Inputs.Options with { NormalizeUnicode = value });
+    }
+
+    public bool HasFilters => IgnoreCase || IgnoreTrailingWhitespace || IgnoreBlankLines || IgnoreLineEndings ||
+        IgnoreAllWhitespace || NormalizeUnicode;
     public bool CanClearLeft => Inputs.LeftText.Length > 0;
     public bool CanClearRight => Inputs.RightText.Length > 0;
     public bool CanSwap => CanClearLeft || CanClearRight;

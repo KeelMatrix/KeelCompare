@@ -22,7 +22,7 @@ public class ComparisonInvariantTests
             // Include correlated documents to exercise common edges and equality under filters.
             if (trial % 3 == 0)
                 right = left.Replace("a", "A", StringComparison.Ordinal).Replace("\r\n", "\n", StringComparison.Ordinal);
-            var options = Options(trial % 16);
+            var options = Options(trial % 64);
             var a = Parse(left, options);
             var b = Parse(right, options);
             var result = _comparer.Compare(left, right, options);
@@ -58,7 +58,7 @@ public class ComparisonInvariantTests
         for (int trial = 0; trial < 2000; trial++)
         {
             string left = Input(), right = Input();
-            var options = Options(trial % 16);
+            var options = Options(trial % 64);
             var comparison = _comparer.Compare(left, right, options);
             var alignment = LineAlignment.Create(comparison);
             foreach (var destination in new[] { ComparisonSide.Left, ComparisonSide.Right })
@@ -85,7 +85,7 @@ public class ComparisonInvariantTests
         for (int trial = 0; trial < 400; trial++)
         {
             string source = Input(), target = Input();
-            var options = Options(trial % 16);
+            var options = Options(trial % 64);
             int moves = 0;
             while (true)
             {
@@ -114,7 +114,7 @@ public class ComparisonInvariantTests
         for (int trial = 0; trial < 1200; trial++)
         {
             string left = Input(), right = Input();
-            var options = Options(trial % 16);
+            var options = Options(trial % 64);
             var result = _comparer.Compare(left, right, options);
             var a = StringInfo.ParseCombiningCharacters(left).Append(left.Length).ToHashSet();
             var b = StringInfo.ParseCombiningCharacters(right).Append(right.Length).ToHashSet();
@@ -156,7 +156,7 @@ public class ComparisonInvariantTests
     }
 
     private static ComparisonOptions Options(int bits) =>
-        new((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0);
+        new((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, (bits & 16) != 0, (bits & 32) != 0);
 
     private static string Diagnostic(string left, string right, ComparisonOptions options, int trial) =>
         System.Text.Json.JsonSerializer.Serialize(new { left, right, options, trial });
@@ -206,8 +206,12 @@ public class ComparisonInvariantTests
             }
 
             string ending = text[cursor..end];
-            lines.Add(new OracleLine(start, end, options.IgnoreTrailingWhitespace ? body.TrimEnd() : body,
-                options.IgnoreLineEndings && ending.Length > 0 ? "\n" : ending, string.IsNullOrWhiteSpace(body)));
+            bool blank = string.IsNullOrWhiteSpace(body);
+            if (options.IgnoreTrailingWhitespace) body = body.TrimEnd();
+            if (options.IgnoreAllWhitespace) body = string.Concat(body.Where(c => !char.IsWhiteSpace(c)));
+            if (options.NormalizeUnicode) body = body.Normalize(System.Text.NormalizationForm.FormC);
+            lines.Add(new OracleLine(start, end, body,
+                options.IgnoreLineEndings && ending.Length > 0 ? "\n" : ending, blank));
             start = end;
         }
         return lines.ToArray();

@@ -10,13 +10,13 @@ public sealed class WordComparison
     private readonly ComparisonResult _comparison;
     public ImmutableArray<TextChange> Changes { get; }
 
-    internal WordComparison(ComparisonResult comparison, LineChange block, CancellationToken cancellationToken)
+    internal WordComparison(ComparisonResult comparison, LineChange block, CancellationToken cancellationToken, bool splitTokens = false)
     {
         _comparison = comparison;
         var a = block.Left.Text;
         var b = block.Right.Text;
-        if ((a.Length == 0 || b.Length == 0) &&
-            !comparison.Options.IgnoreBlankLines && !comparison.Options.IgnoreTrailingWhitespace)
+        if (!splitTokens && (a.Length == 0 || b.Length == 0) &&
+            !comparison.Options.IgnoreBlankLines && !comparison.Options.IgnoreTrailingWhitespace && !comparison.Options.IgnoreAllWhitespace)
         {
             Changes = [new TextChange(a, b)];
             return;
@@ -38,8 +38,22 @@ public sealed class WordComparison
                 // Keep terminators separate so a highlight cannot span filtered
                 // whitespace or blank lines between two visible runs.
                 bool ending = (x == xEnd || left.IsEnding(x)) && (y == yEnd || right.IsEnding(y));
-                changes.Add(new TextChange(left.TakeRun(ref x, xEnd, ending),
-                    right.TakeRun(ref y, yEnd, ending)));
+                int maximum = splitTokens ? 1 : int.MaxValue;
+                if (!splitTokens && comparison.Options.IgnoreAllWhitespace && !ending &&
+                    x < xEnd && y < yEnd && !left.IsEnding(x) && !right.IsEnding(y))
+                {
+                    // Pair contiguous significant runs without highlighting spaces
+                    // that were deliberately filtered out on either side.
+                    maximum = 1;
+                    while (left.CanExtendRun(x + maximum, xEnd) && right.CanExtendRun(y + maximum, yEnd))
+                    {
+                        if ((maximum & 1023) == 0)
+                            cancellationToken.ThrowIfCancellationRequested();
+                        maximum++;
+                    }
+                }
+                changes.Add(new TextChange(left.TakeRun(ref x, xEnd, ending, maximum),
+                    right.TakeRun(ref y, yEnd, ending, maximum)));
             }
         }
         Changes = changes.DrainToImmutable();
@@ -56,8 +70,9 @@ public sealed class WordComparison
         if (word.Left.Length == 0 || word.Right.Length == 0)
             return [word];
 
-        var edges = GraphemeSequence.SharedElements(_comparison.Left.AsSpan(word.Left.Start, word.Left.Length),
-            _comparison.Right.AsSpan(word.Right.Start, word.Right.Length), cancellationToken);
+        var edges = _comparison.Options.IgnoreAllWhitespace || _comparison.Options.NormalizeUnicode ? default
+            : GraphemeSequence.SharedElements(_comparison.Left.AsSpan(word.Left.Start, word.Left.Length),
+                _comparison.Right.AsSpan(word.Right.Start, word.Right.Length), cancellationToken);
         var left = new GraphemeSequence(_comparison.Left, edges.Trim(word.Left), _comparison.Options, cancellationToken);
         var right = new GraphemeSequence(_comparison.Right, edges.Trim(word.Right), _comparison.Options, cancellationToken);
         var edits = SequenceDiff.Compare(left, right, cancellationToken);

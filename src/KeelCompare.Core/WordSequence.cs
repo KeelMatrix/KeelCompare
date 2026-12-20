@@ -11,7 +11,7 @@ internal sealed class WordSequence : TokenSequence
     private readonly int _start;
 
     public WordSequence(string text, TextRange range, ComparisonOptions options, CancellationToken cancellationToken)
-        : base(text, options)
+        : base(text, options, cancellationToken)
     {
         _start = range.Start;
         foreach (var line in SourceLine.Read(text, range, options, cancellationToken))
@@ -19,7 +19,10 @@ internal sealed class WordSequence : TokenSequence
             if (options.IgnoreBlankLines && line.ContentEnd == line.Start)
                 continue;
 
-            Tokenize(line.Start, line.ContentEnd, cancellationToken);
+            if (options.IgnoreAllWhitespace)
+                FilteredGraphemes.AddRanges(text, line.Start, line.ContentEnd, _tokens, cancellationToken);
+            else
+                Tokenize(line.Start, line.ContentEnd, cancellationToken);
             int ending = line.EndingStart(text);
             if (ending != line.End)
                 _tokens.Add(new TextRange(ending, line.End - ending));
@@ -34,7 +37,7 @@ internal sealed class WordSequence : TokenSequence
         // In long prose a single changed line can contain hundreds of thousands
         // of tokens. Only trim where it cannot affect filtering or segmentation.
         if (Math.Min(left.Length, right.Length) < 4096 || options.IgnoreBlankLines ||
-            options.IgnoreTrailingWhitespace)
+            options.IgnoreTrailingWhitespace || options.IgnoreAllWhitespace || options.NormalizeUnicode)
             return default;
 
         var (prefix, suffix) = CommonEdges.Find(left, right, cancellationToken);
@@ -62,6 +65,9 @@ internal sealed class WordSequence : TokenSequence
 
     public bool IsEnding(int index) => SourceLine.IsBreak(Text[_tokens[index].Start]);
 
+    public bool CanExtendRun(int index, int limit) => index < limit && !IsEnding(index) &&
+        _tokens[index].Start == _tokens[index - 1].End;
+
     protected override ReadOnlySpan<char> Key(int index, out int ending)
     {
         var token = _tokens[index];
@@ -71,16 +77,18 @@ internal sealed class WordSequence : TokenSequence
             : Text.AsSpan(token.Start, token.Length);
     }
 
-    public TextRange TakeRun(ref int index, int limit, bool ending)
+    public TextRange TakeRun(ref int index, int limit, bool ending, int maximumTokens = int.MaxValue)
     {
         if (index == limit || IsEnding(index) != ending)
             return new TextRange(index == 0 ? _start : _tokens[index - 1].End, 0);
 
+        int start = index;
         var first = _tokens[index++];
         if (ending)
             return first;
 
-        while (index < limit && !IsEnding(index))
+        while (index < limit && index - start < maximumTokens && !IsEnding(index) &&
+            _tokens[index].Start == _tokens[index - 1].End)
             index++;
         return new TextRange(first.Start, _tokens[index - 1].End - first.Start);
     }

@@ -94,7 +94,7 @@ internal sealed class LineSequence : TokenSequence
 
     public LineSequence(string text, ComparisonOptions options, CancellationToken cancellationToken,
         CommonEdges edges, int firstLine)
-        : base(text, options)
+        : base(text, options, cancellationToken)
     {
         var range = edges.Trim(new TextRange(0, text.Length));
         _end = range.End;

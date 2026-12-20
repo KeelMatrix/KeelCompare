@@ -35,6 +35,15 @@ public sealed class ComparisonResult
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lineChangeIndex, Changes.Length);
         return new WordComparison(this, Changes[lineChangeIndex], cancellationToken);
     }
+
+    /// <summary>Returns individual changed word, punctuation, whitespace and ending tokens for a merge.</summary>
+    public WordComparison CompareWordParts(int lineChangeIndex, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfNegative(lineChangeIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lineChangeIndex, Changes.Length);
+        return new WordComparison(this, Changes[lineChangeIndex], cancellationToken, splitTokens: true);
+    }
 }
 
 /// <summary>Stateless, thread-safe text comparison. Call on a worker thread for large inputs.</summary>
