@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:KeelCompare.Windows"
         Title="KeelCompare" Width="1200" Height="800" MinWidth="880" MinHeight="600"
+        Icon="pack://application:,,,/KeelCompare;component/Assets/keelcompare.ico"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource PageBackground}"
         FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource MainInk}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -10,6 +11,8 @@
         PreviewDragOver="OnFileDragOver" PreviewDrop="OnFileDrop">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <BitmapImage x:Key="BosunImage" DecodePixelWidth="512"
+                     UriSource="pack://application:,,,/KeelCompare;component/Assets/bosun.png" />
 
         <Style TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -86,42 +89,53 @@
     </Window.Resources>
 
     <DockPanel Margin="14">
-        <Menu x:Name="TopMenu" DockPanel.Dock="Top" Margin="0,0,0,10">
-            <MenuItem Header="_File">
-                <MenuItem Header="_Open in active pane…" InputGestureText="Ctrl+O" Click="OnOpenActive" />
-                <MenuItem Header="Open _left…" Click="OnOpenLeft" />
-                <MenuItem Header="Open _right…" Click="OnOpenRight" />
-                <MenuItem Header="Open _pair…" InputGestureText="Ctrl+Shift+O" Click="OnOpenPair" />
-                <Separator />
-                <MenuItem Header="_Save active pane" InputGestureText="Ctrl+S" Click="OnSaveActive" />
-                <MenuItem Header="Save active pane _as…" InputGestureText="Ctrl+Shift+S" Click="OnSaveActiveAs" />
-                <MenuItem Header="Save left" Click="OnSaveLeft" />
-                <MenuItem Header="Save right" Click="OnSaveRight" />
-                <MenuItem Header="Save left as…" Click="OnSaveLeftAs" />
-                <MenuItem Header="Save right as…" Click="OnSaveRightAs" />
-                <Separator />
-                <MenuItem Header="Copy comparison summary" Click="OnCopySummary" />
-                <MenuItem Header="Export HTML report…" Click="OnExportHtml" />
-                <MenuItem Header="Export text report…" Click="OnExportText" />
-            </MenuItem>
-            <MenuItem Header="_Edit">
-                <MenuItem Header="_Find in active pane" InputGestureText="Ctrl+F" Click="OnFind" />
-                <MenuItem Header="Find in _left pane" Click="OnFindLeft" />
-                <MenuItem Header="Find in _right pane" Click="OnFindRight" />
-                <MenuItem Header="Find _next" InputGestureText="F3" Click="OnFindNext" />
-                <MenuItem Header="Find _previous" InputGestureText="Shift+F3" Click="OnFindPrevious" />
-            </MenuItem>
-            <MenuItem Header="_View">
-                <MenuItem x:Name="WordWrapMenu" Header="_Word wrap in editors" IsCheckable="True" Click="OnWordWrap" />
-                <MenuItem x:Name="WhitespaceMenu" Header="Visible white_space" IsCheckable="True" Click="OnWhitespace" />
-                <Separator />
-                <MenuItem Header="Zoom _in" InputGestureText="Ctrl++" Click="OnZoomIn" />
-                <MenuItem Header="Zoom _out" InputGestureText="Ctrl+-" Click="OnZoomOut" />
-                <MenuItem Header="Reset _zoom" InputGestureText="Ctrl+0" Click="OnZoomReset" />
-                <Separator />
-                <MenuItem x:Name="DarkModeMenu" Header="_Dark mode" IsCheckable="True" Click="OnDarkMode" />
-            </MenuItem>
-        </Menu>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+                <Image x:Name="BrandMark" Source="{StaticResource BosunImage}" Width="40" Height="40" Margin="0,0,6,0"
+                       RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Bosun, the KeelCompare walrus" />
+                <TextBlock Text="KeelCompare" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MainInk}" />
+            </StackPanel>
+            <Menu x:Name="TopMenu" VerticalAlignment="Center" HorizontalAlignment="Left">
+                <MenuItem Header="_File">
+                    <MenuItem Header="_Open in active pane…" InputGestureText="Ctrl+O" Click="OnOpenActive" />
+                    <MenuItem Header="Open _left…" Click="OnOpenLeft" />
+                    <MenuItem Header="Open _right…" Click="OnOpenRight" />
+                    <MenuItem Header="Open _pair…" InputGestureText="Ctrl+Shift+O" Click="OnOpenPair" />
+                    <Separator />
+                    <MenuItem Header="_Save active pane" InputGestureText="Ctrl+S" Click="OnSaveActive" />
+                    <MenuItem Header="Save active pane _as…" InputGestureText="Ctrl+Shift+S" Click="OnSaveActiveAs" />
+                    <MenuItem Header="Save left" Click="OnSaveLeft" />
+                    <MenuItem Header="Save right" Click="OnSaveRight" />
+                    <MenuItem Header="Save left as…" Click="OnSaveLeftAs" />
+                    <MenuItem Header="Save right as…" Click="OnSaveRightAs" />
+                    <Separator />
+                    <MenuItem Header="Copy comparison summary" Click="OnCopySummary" />
+                    <MenuItem Header="Export HTML report…" Click="OnExportHtml" />
+                    <MenuItem Header="Export text report…" Click="OnExportText" />
+                </MenuItem>
+                <MenuItem Header="_Edit">
+                    <MenuItem Header="_Find in active pane" InputGestureText="Ctrl+F" Click="OnFind" />
+                    <MenuItem Header="Find in _left pane" Click="OnFindLeft" />
+                    <MenuItem Header="Find in _right pane" Click="OnFindRight" />
+                    <MenuItem Header="Find _next" InputGestureText="F3" Click="OnFindNext" />
+                    <MenuItem Header="Find _previous" InputGestureText="Shift+F3" Click="OnFindPrevious" />
+                </MenuItem>
+                <MenuItem Header="_View">
+                    <MenuItem x:Name="WordWrapMenu" Header="_Word wrap in editors" IsCheckable="True" Click="OnWordWrap" />
+                    <MenuItem x:Name="WhitespaceMenu" Header="Visible white_space" IsCheckable="True" Click="OnWhitespace" />
+                    <Separator />
+                    <MenuItem Header="Zoom _in" InputGestureText="Ctrl++" Click="OnZoomIn" />
+                    <MenuItem Header="Zoom _out" InputGestureText="Ctrl+-" Click="OnZoomOut" />
+                    <MenuItem Header="Reset _zoom" InputGestureText="Ctrl+0" Click="OnZoomReset" />
+                    <Separator />
+                    <MenuItem x:Name="DarkModeMenu" Header="_Dark mode" IsCheckable="True" Click="OnDarkMode" />
+                </MenuItem>
+                <MenuItem Header="_Help">
+                    <MenuItem x:Name="AboutMenuItem" Header="_About KeelCompare…" Click="OnAbout" />
+                </MenuItem>
+            </Menu>
+        </DockPanel>
         <DockPanel x:Name="FileStatusBar" DockPanel.Dock="Bottom" Margin="2,7,2,0" Visibility="Collapsed">
             <Button x:Name="CancelFileButton" DockPanel.Dock="Right" Content="Cancel file operation" Click="OnCancelFile"
                     Style="{StaticResource CompactButton}" Visibility="Collapsed" />
@@ -342,6 +356,20 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                        <Image x:Name="EmptyStateMascot" Source="{StaticResource BosunImage}" Width="82" Height="82"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                               RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Bosun">
+                            <Image.Style>
+                                <Style TargetType="Image">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CanSwap}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Image.Style>
+                        </Image>
                     </Grid>
                 </Grid>
             </Border>

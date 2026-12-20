@@ -5,8 +5,11 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>KeelCompare</AssemblyName>
     <RootNamespace>KeelCompare.Windows</RootNamespace>
+    <ApplicationIcon>../../assets/branding/keelcompare.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="../../assets/branding/bosun.png" Link="Assets/bosun.png" />
+    <Resource Include="../../assets/branding/keelcompare.ico" Link="Assets/keelcompare.ico" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <ProjectReference Include="../KeelCompare.Application/KeelCompare.Application.csproj" />
     <InternalsVisibleTo Include="KeelCompare.Windows.Tests" />

@@ -139,6 +139,12 @@ public partial class MainWindow : Window
 
     private void OnCompare(object sender, RoutedEventArgs e) => _ = CompareAndInspectAsync();
 
+    private void OnAbout(object sender, RoutedEventArgs e)
+    {
+        var about = new AboutWindow(_appearance.Palette, _controlTheme) { Owner = this };
+        about.ShowDialog();
+    }
+
     private async Task CompareAndInspectAsync()
     {
         int request = ++_compareInspectionVersion;

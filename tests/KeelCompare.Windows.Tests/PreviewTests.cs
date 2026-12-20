@@ -15,6 +15,69 @@ namespace KeelCompare.Windows.Tests;
 public class PreviewTests
 {
     [Fact]
+    public Task BrandingUsesEmbeddedArtworkAndLeavesTheEditorsUnobstructed() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            await LayoutAsync(window);
+            var logo = Assert.IsType<BitmapImage>(window.BrandMark.Source);
+            Assert.True(logo.PixelWidth > 0);
+            Assert.NotNull(window.Icon);
+            Assert.Same(logo, window.EmptyStateMascot.Source);
+            Assert.Equal(Visibility.Visible, window.EmptyStateMascot.Visibility);
+            Assert.False(window.EmptyStateMascot.IsHitTestVisible);
+            AssertFits(window, window.BrandMark);
+            SavePreviewIfRequested(Render(window), "KEELCOMPARE_BRAND_EMPTY_PATH");
+
+            window.LeftEditor.InsertPlainText("Harbor plan\n\nMeet at 10:00 on Monday.\nBring the map.\nCheck the south dock.\nCollect spare rope.\nConfirm the weather.\nReturn before sunset.\n");
+            window.RightEditor.InsertPlainText("Harbor plan\n\nMeet at 11:00 on Friday.\nBring the map.\nCheck the south dock.\nConfirm the weather.\nNotify the crew.\nReturn before sunset.\n");
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            Assert.Equal(Visibility.Collapsed, window.EmptyStateMascot.Visibility);
+            Assert.Same(logo, window.BrandMark.Source);
+            Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+            SavePreviewIfRequested(Render(window), "KEELCOMPARE_BRAND_PREVIEW_PATH");
+
+            if (window.DarkModeMenu.IsEnabled)
+            {
+                Toggle(window.DarkModeMenu);
+                await LayoutAsync(window);
+                Assert.Same(logo, window.BrandMark.Source);
+                SavePreviewIfRequested(Render(window), "KEELCOMPARE_BRAND_DARK_PATH");
+            }
+
+            var about = new AboutWindow(PreviewPalette.Dark);
+            try
+            {
+                Assert.Equal("About KeelCompare", about.Title);
+                Assert.NotNull(about.Icon);
+                Assert.True(Assert.IsType<BitmapImage>(about.MascotArtwork.Source).PixelWidth > 0);
+                Assert.Same(PreviewPalette.Dark.Page, about.Background);
+                Assert.False(string.IsNullOrWhiteSpace(about.VersionText.Text));
+            }
+            finally
+            {
+                about.Close();
+            }
+
+            workspace.ClearLeft();
+            workspace.ClearRight();
+            await LayoutAsync(window, 864, 480);
+            Assert.Equal(Visibility.Visible, window.EmptyStateMascot.Visibility);
+            AssertFits(window, window.BrandMark);
+            AssertFits(window, window.TopMenu);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
     public Task UnicodeLineNumbersMatchOriginalPhysicalLinesAndSurviveEdits() => RunStaAsync(async () =>
     {
         var window = new MainWindow(new WorkspaceViewModel(new TextComparer()), new TestFileInteraction());

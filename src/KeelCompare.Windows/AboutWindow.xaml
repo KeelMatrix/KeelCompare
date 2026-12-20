@@ -1,0 +1,27 @@
+<Window x:Class="KeelCompare.Windows.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About KeelCompare" Icon="pack://application:,,,/KeelCompare;component/Assets/keelcompare.ico"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"
+        SizeToContent="WidthAndHeight" FontFamily="Segoe UI" FontSize="13"
+        Background="{DynamicResource PageBackground}" Foreground="{DynamicResource MainInk}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <StackPanel Width="340" Margin="24">
+        <Image x:Name="MascotArtwork" Width="152" Height="152" HorizontalAlignment="Center"
+               RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Bosun, the KeelCompare walrus">
+            <Image.Source>
+                <BitmapImage DecodePixelWidth="512"
+                             UriSource="pack://application:,,,/KeelCompare;component/Assets/bosun.png" />
+            </Image.Source>
+        </Image>
+        <TextBlock Text="KeelCompare" TextAlignment="Center" FontSize="28" FontWeight="SemiBold" Margin="0,10,0,0" />
+        <TextBlock Text="Two texts. Clear differences." TextAlignment="Center" FontSize="15"
+                   Foreground="{DynamicResource MutedInk}" Margin="0,3,0,16" />
+        <TextBlock Text="A local text comparison app by KeelMatrix." TextAlignment="Center" TextWrapping="Wrap" />
+        <TextBlock x:Name="VersionText" TextAlignment="Center" Foreground="{DynamicResource MutedInk}" Margin="0,7,0,0" />
+        <TextBlock Text="Meet Bosun, our walrus mascot." TextAlignment="Center" Foreground="{DynamicResource MutedInk}"
+                   Margin="0,16,0,24" />
+        <Button Content="Close" IsDefault="True" IsCancel="True" HorizontalAlignment="Center" MinWidth="100"
+                Padding="12,6" />
+    </StackPanel>
+</Window>
