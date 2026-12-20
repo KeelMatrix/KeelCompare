@@ -1,8 +1,8 @@
 # KeelCompare
 
-KeelMatrix’s Windows-first desktop app for comparing two pieces of text locally. Paste a pair of drafts or open two text files. No Git repository required.
+KeelMatrix’s Windows-first desktop app for comparing any two texts locally. No Git repository required.
 
-**Scaffold only.** The WPF executable opens an empty window. The solution defines the comparison contract, initial workspace state and local tests. See the [feature and development plan](docs/ROADMAP.md) for planned behavior.
+**Current status.** The portable [comparison engine](docs/ENGINE.md) compares strings at line, word and Unicode text-element level. The WPF executable still opens an empty window. See the [development plan](docs/ROADMAP.md) for the editor and file features.
 
 ## Architecture
 
@@ -10,10 +10,11 @@ Dependencies point inward. `Windows → Application → Core`.
 
 | Project | Target | Responsibility |
 | --- | --- | --- |
-| [Core](src/KeelCompare.Core) | `net10.0` | Comparison options, line ranges and the cancellable comparer contract. The engine will work on strings without file or UI dependencies. |
+| [Core](src/KeelCompare.Core) | `net10.0` | Cancellable text comparison, original source ranges and on-demand inline changes. |
 | [Application](src/KeelCompare.Application) | `net10.0` | Immutable workspace snapshots. Will own comparison scheduling, commands and platform-independent view models. |
 | [Windows](src/KeelCompare.Windows) | `net10.0-windows` | WPF startup and main window. Will compose services and handle rendering, clipboard, drag-and-drop and file dialogs. |
 | [Tests](tests/KeelCompare.Tests) | `net10.0` | Portable xUnit tests for Core and Application, with Coverlet for local coverage. |
+| [Benchmarks](bench) | `net10.0` | Synthetic workloads for measuring comparison time and managed allocations locally. |
 
 The planned UI uses MVVM. Each comparison takes a snapshot of both original texts and the active options. The application will cancel obsolete work and publish results only for the current snapshot. The UI maps ranges back to the original inputs so ignoring whitespace never edits a document.
 

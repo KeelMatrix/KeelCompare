@@ -2,17 +2,18 @@
 
 The first usable version should answer three questions quickly. What changed? Where is it? Can I copy just that change? All comparison work stays on the device. Keep document contents in memory until the user explicitly saves or exports them.
 
-## 1. Compare two strings
+## 1. Compare two strings — engine complete
 
-- Compare lines exactly by default, including case, whitespace, line endings and a missing final newline.
-- Report ordered additions, removals and replacements. Highlight changed words within a replacement and offer character-level detail.
-- Add four independent switches to ignore case, trailing whitespace, blank lines or line-ending style. Distinguish “Identical” from “Equal with filters” and offer a one-click reset to exact comparison.
+- The [portable engine](ENGINE.md) compares lines exactly by default, including case, whitespace, line endings and a missing final newline.
+- It reports ordered additions, removals and replacements, with word and character ranges available on demand.
+- Four independent options ignore case, trailing whitespace, blank lines or line-ending style. Results distinguish “Identical” from “Equal with filters”.
 
 **Tests** — Use small input pairs with expected ranges. Cover empty inputs, repeated lines, mixed line endings, emoji, combining marks, filter combinations and cancellation. In exact mode, applying all changes must reconstruct the right input.
 
 ## 2. Ship the first usable Windows preview
 
 - Provide two editable panes with paste, clear, undo, redo and swap. Compare automatically after a short typing pause. Allow manual comparison for long inputs.
+- Expose all four filters, a one-click reset to exact comparison and the comparison status. Show word highlights by default and let users switch to character detail.
 - Align matching lines, display original line numbers and synchronize scrolling with an unlock toggle. Show additions, removals and replacements with symbols and color.
 - Show change counts and the current position, such as “3 of 12”. Jump with Previous, Next, Shift+F7 and F7.
 - Copy one changed block in either direction. Keep each transfer undoable as one edit. Enable keyboard access and provide screen reader labels from the first preview.
