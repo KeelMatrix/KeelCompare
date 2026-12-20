@@ -56,6 +56,30 @@ public class LargeComparisonTests
     }
 
     [Fact]
+    public void SingleMatchDeepInAnUnbalancedInputSplitsTwoInsertions()
+    {
+        string right = string.Concat(Enumerable.Repeat("before\n", 4000)) + "shared\nmore\n";
+        var result = _comparer.Compare("shared\n", right, new ComparisonOptions());
+
+        Assert.Equal(2, result.Changes.Length);
+        Assert.Equal(4000, result.Changes[0].Right.Count);
+        AssertReconstructs("shared\n", right, result);
+    }
+
+    [Fact]
+    public void DenseChangesAcrossLongRepeatedRunsRetainAllText()
+    {
+        string repeated = string.Concat(Enumerable.Repeat("repeat\n", 2500));
+        string left = string.Concat(Enumerable.Repeat("left\n" + repeated, 40)) + "end";
+        string right = string.Concat(Enumerable.Repeat("right\n" + repeated, 40)) + "other";
+
+        var result = _comparer.Compare(left, right, new ComparisonOptions());
+
+        Assert.Equal(41, result.Changes.Length);
+        AssertReconstructs(left, right, result);
+    }
+
+    [Fact]
     public void AnchorsRespectTheActiveFilters()
     {
         string a = string.Concat(Enumerable.Repeat("old\nKeep  \r\n", 900));

@@ -135,6 +135,34 @@ public class InlineComparisonTests
     }
 
     [Fact]
+    public void FilteredUnicodeWhitespaceAndAstralLettersKeepTheirOffsets()
+    {
+        const string left = "start\u2003\U00010400 \r\n";
+        const string right = "start\u2003\U00010401\n";
+        var result = _comparer.Compare(left, right,
+            new ComparisonOptions(IgnoreTrailingWhitespace: true, IgnoreLineEndings: true));
+        var words = result.CompareWords(0);
+        Assert.Single(words.Changes);
+        var change = Assert.Single(words.CompareCharacters(0));
+        Assert.Equal(new TextRange(6, 2), change.Left);
+        Assert.Equal(new TextRange(6, 2), change.Right);
+    }
+
+    [Fact]
+    public void LongUnicodeWordsHandleDifferentPrefixAndSuffixLengths()
+    {
+        string run = new('語', 5000);
+        foreach (var (left, right) in new[]
+        {
+            (run + "A", run + "B"),
+            (run, "extra " + run),
+            ("A" + run + "B", "Z" + run + "Y"),
+            (run + new string('x', 5000) + run, run + "b" + run)
+        })
+            CheckHierarchy(left, right, _comparer.Compare(left, right, new ComparisonOptions()));
+    }
+
+    [Fact]
     public void InvalidUtf16RemainsLossless()
     {
         const string left = "a\ud83db\ufffd";

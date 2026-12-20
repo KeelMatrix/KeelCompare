@@ -5,6 +5,21 @@ namespace KeelCompare.Core;
 // This also finds anchors in repeated text where unique-line matching fails.
 internal static class OrderedAnchors
 {
+    // Store just an index per key. Non-negative indices refer to the indexed
+    // side and complemented indices probe from the other side. Dictionary
+    // collisions are resolved with the same comparison used by Myers.
+    private sealed class TokenComparer(TokenSequence left, TokenSequence right) : IEqualityComparer<int>
+    {
+        public int GetHashCode(int index) => index >= 0 ? left.Hash(index) : right.Hash(~index);
+
+        public bool Equals(int x, int y)
+        {
+            var a = x >= 0 ? left : right;
+            var b = y >= 0 ? left : right;
+            return a.Matches(x >= 0 ? x : ~x, b, y >= 0 ? y : ~y);
+        }
+    }
+
     public static List<(int Left, int Right)> Find(
         TokenSequence left, int a, int n, TokenSequence right, int b, int m,
         CancellationToken cancellationToken)
@@ -18,16 +33,16 @@ internal static class OrderedAnchors
             (n, m) = (m, n);
         }
 
-        var heads = new Dictionary<int, int>();
+        var heads = new Dictionary<int, int>(new TokenComparer(left, right));
         var next = new int[n];
         for (int i = n - 1; i >= 0; i--)
         {
             if ((i & 1023) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
 
-            int hash = left.Hash(a + i);
-            next[i] = heads.GetValueOrDefault(hash, -1);
-            heads[hash] = i;
+            int key = a + i;
+            next[i] = heads.GetValueOrDefault(key, -1);
+            heads[key] = i;
         }
 
         var tails = new List<int>();
@@ -37,15 +52,11 @@ internal static class OrderedAnchors
             if ((j & 1023) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
 
-            int hash = right.Hash(b + j);
-            if (!heads.TryGetValue(hash, out int i) || i < 0)
+            int key = ~(b + j);
+            if (!heads.TryGetValue(key, out int i) || i < 0)
                 continue;
 
-            heads[hash] = next[i];
-            // Never consider hash equality proof of text equality.
-            if (!left.Matches(a + i, right, b + j))
-                continue;
-
+            heads[key] = next[i];
             int slot = ~tails.BinarySearch(i);
             // Reuse each consumed occurrence link as a predecessor in the chain.
             next[i] = slot == 0 ? -1 : tails[slot - 1];
