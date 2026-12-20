@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
 using KeelCompare.Application;
 using KeelCompare.Core;
@@ -15,10 +14,10 @@ public sealed class AlignedRowPresenter : Grid
 {
     public static readonly DependencyProperty DetailsProperty = DependencyProperty.Register(nameof(Details),
         typeof(ImmutableDictionary<int, ImmutableArray<TextChange>>), typeof(AlignedRowPresenter),
-        new PropertyMetadata(ImmutableDictionary<int, ImmutableArray<TextChange>>.Empty, OnPresentationChanged));
+        new PropertyMetadata(ImmutableDictionary<int, ImmutableArray<TextChange>>.Empty, OnDetailsChanged));
 
     public static readonly DependencyProperty SelectedChangeIndexProperty = DependencyProperty.Register(
-        nameof(SelectedChangeIndex), typeof(int), typeof(AlignedRowPresenter), new PropertyMetadata(-1, OnPresentationChanged));
+        nameof(SelectedChangeIndex), typeof(int), typeof(AlignedRowPresenter), new PropertyMetadata(-1, OnSelectionChanged));
 
     private static readonly Brush RemovedFill = Brush(255, 235, 237);
     private static readonly Brush AddedFill = Brush(229, 246, 234);
@@ -61,13 +60,30 @@ public sealed class AlignedRowPresenter : Grid
         set => SetValue(SelectedChangeIndexProperty, value);
     }
 
-    private static void OnPresentationChanged(DependencyObject target, DependencyPropertyChangedEventArgs args) =>
-        ((AlignedRowPresenter)target).Refresh();
+    private static void OnDetailsChanged(DependencyObject target, DependencyPropertyChangedEventArgs args)
+    {
+        var presenter = (AlignedRowPresenter)target;
+        if (presenter.DataContext is not ReviewRow item || item.Row.ChangeIndex < 0)
+            return;
+
+        var oldDetails = (ImmutableDictionary<int, ImmutableArray<TextChange>>)args.OldValue;
+        var newDetails = (ImmutableDictionary<int, ImmutableArray<TextChange>>)args.NewValue;
+        if (oldDetails.GetValueOrDefault(item.Row.ChangeIndex, []) != newDetails.GetValueOrDefault(item.Row.ChangeIndex, []))
+            presenter.Refresh();
+    }
+
+    private static void OnSelectionChanged(DependencyObject target, DependencyPropertyChangedEventArgs args) =>
+        ((AlignedRowPresenter)target).UpdateSelection();
 
     private void Refresh()
     {
         if (DataContext is not ReviewRow item)
+        {
+            _left.Clear();
+            _right.Clear();
+            UpdateSelection();
             return;
+        }
 
         var row = item.Row;
         var alignment = item.Alignment;
@@ -75,7 +91,13 @@ public sealed class AlignedRowPresenter : Grid
         bool showEndings = EndingsDiffer(alignment, row);
         DrawCell(_left, alignment.Left, row.LeftLine, row.Kind, changes, true, showEndings);
         DrawCell(_right, alignment.Right, row.RightLine, row.Kind, changes, false, showEndings);
-        _selection.BorderBrush = row.ChangeIndex >= 0 && row.ChangeIndex == SelectedChangeIndex
+        UpdateSelection();
+    }
+
+    private void UpdateSelection()
+    {
+        _selection.BorderBrush = DataContext is ReviewRow item && item.Row.ChangeIndex >= 0 &&
+            item.Row.ChangeIndex == SelectedChangeIndex
             ? SelectedInk : Brushes.Transparent;
     }
 
@@ -94,7 +116,6 @@ public sealed class AlignedRowPresenter : Grid
     private static void DrawCell(Cell cell, TextLineIndex index, int lineNumber, AlignedRowKind kind,
         ImmutableArray<TextChange> changes, bool left, bool showEnding)
     {
-        cell.Text.Inlines.Clear();
         cell.Number.Text = lineNumber < 0 ? "—" : (lineNumber + 1).ToString(CultureInfo.InvariantCulture);
         bool changed = kind is AlignedRowKind.Added or AlignedRowKind.Removed or AlignedRowKind.Replaced;
         cell.Root.Background = lineNumber < 0 ? GapFill : changed ? left ? RemovedFill : AddedFill : Brushes.White;
@@ -107,11 +128,13 @@ public sealed class AlignedRowPresenter : Grid
         };
         if (lineNumber < 0)
         {
+            cell.Text.SetContent(string.Empty, [], null);
             AutomationProperties.SetName(cell.Number, left ? "Left alignment gap" : "Right alignment gap");
             return;
         }
 
         var line = index.Lines[lineNumber];
+        var highlights = new List<TextRange>();
         int position = line.Start;
         int first = FirstDetail(changes, left, position);
         for (int i = first; i < changes.Length; i++)
@@ -125,11 +148,10 @@ public sealed class AlignedRowPresenter : Grid
             if (end <= start)
                 continue;
 
-            AddRun(position, start, null);
-            AddRun(start, end, left ? RemovedDetail : AddedDetail);
+            highlights.Add(new TextRange(start - line.Start, end - start));
             position = end;
         }
-        AddRun(position, line.ContentEnd, null);
+        string endingLabel = string.Empty;
         if (showEnding)
         {
             var ending = line.Ending;
@@ -138,15 +160,11 @@ public sealed class AlignedRowPresenter : Grid
                 "\r\n" => "CRLF", "\n" => "LF", "\r" => "CR", "\u0085" => "NEL",
                 "\u2028" => "LS", "\u2029" => "PS", _ => "EOF"
             };
-            cell.Text.Inlines.Add(new Run($"  [{label}]") { Foreground = MutedInk, FontSize = 11 });
+            endingLabel = $"  [{label}]";
         }
+        cell.Text.SetContent(index.Text.Substring(line.Start, line.Content.Length), highlights,
+            left ? RemovedDetail : AddedDetail, endingLabel);
         AutomationProperties.SetName(cell.Number, $"{(left ? "Left" : "Right")} line {lineNumber + 1}");
-
-        void AddRun(int start, int end, Brush? background)
-        {
-            if (end > start)
-                cell.Text.Inlines.Add(new Run(index.Text.Substring(start, end - start)) { Background = background });
-        }
     }
 
     private static int FirstDetail(ImmutableArray<TextChange> changes, bool left, int offset)
@@ -182,10 +200,9 @@ public sealed class AlignedRowPresenter : Grid
         {
             Foreground = MutedInk, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 2, 0, 0)
         };
-        public TextBlock Text { get; } = new()
+        public ReviewTextElement Text { get; } = new()
         {
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 14,
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3, 2, 6, 3)
+            Margin = new Thickness(3, 2, 6, 3)
         };
 
         public Cell()
@@ -198,6 +215,15 @@ public sealed class AlignedRowPresenter : Grid
             Root.Children.Add(Marker);
             SetColumn(Text, 2);
             Root.Children.Add(Text);
+        }
+
+        public void Clear()
+        {
+            Number.Text = string.Empty;
+            Marker.Text = string.Empty;
+            Text.SetContent(string.Empty, [], null);
+            Root.Background = Brushes.White;
+            AutomationProperties.SetName(Number, string.Empty);
         }
     }
 }

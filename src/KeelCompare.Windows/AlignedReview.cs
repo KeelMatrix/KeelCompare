@@ -64,7 +64,8 @@ public sealed class AlignedReview : ListBox
     {
         foreach (var container in RealizedRows())
         {
-            if (container.Content is ReviewRow item && item.Alignment == _alignment && item.Row.ChangeIndex >= 0)
+            if (container.Content is ReviewRow item && item.Alignment == _alignment && item.Row.ChangeIndex >= 0 &&
+                IsInViewport(container))
                 yield return item.Row.ChangeIndex;
         }
     }
@@ -73,11 +74,16 @@ public sealed class AlignedReview : ListBox
     {
         foreach (var container in RealizedRows())
         {
-            if (container.Content is ReviewRow item && item.Alignment == _alignment &&
-                container.TranslatePoint(new Point(0, container.ActualHeight), this).Y > 0)
+            if (container.Content is ReviewRow item && item.Alignment == _alignment && IsInViewport(container))
                 return item.Index;
         }
         return 0;
+    }
+
+    private bool IsInViewport(ListBoxItem item)
+    {
+        double top = item.TranslatePoint(new Point(0, 0), this).Y;
+        return item.ActualHeight > 0 && top < ActualHeight && top + item.ActualHeight > 0;
     }
 
     private IEnumerable<ListBoxItem> RealizedRows()
