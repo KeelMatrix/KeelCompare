@@ -148,6 +148,101 @@ public class WorkspaceViewModelTests
     }
 
     [Fact]
+    public async Task RepeatedCompareRequestsReuseRunningWorkAndTheCurrentResult()
+    {
+        var comparer = new GatedComparer();
+        using var workspace = CreateWorkspace(comparer);
+        workspace.LiveComparison = false;
+        workspace.SetTexts("slow", "right");
+        Task pending = workspace.CompareNowAsync();
+        await comparer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            Assert.Same(pending, workspace.CompareNowAsync());
+            Assert.False(comparer.OldToken.IsCancellationRequested);
+        }
+        finally
+        {
+            comparer.Release.TrySetResult();
+            await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        var result = workspace.Result;
+        Assert.NotNull(result);
+        await workspace.CompareNowAsync();
+        Assert.Same(result, workspace.Result);
+    }
+
+    [Fact]
+    public async Task TurningOffLiveModeDoesNotCancelAnExplicitComparison()
+    {
+        var comparer = new GatedComparer();
+        using var workspace = CreateWorkspace(comparer, TimeSpan.FromMinutes(1));
+        workspace.SetTexts("slow", "right");
+        Task pending = workspace.CompareNowAsync();
+        await comparer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            workspace.LiveComparison = false;
+            Assert.False(comparer.OldToken.IsCancellationRequested);
+            Assert.Equal(ComparisonActivity.Comparing, workspace.Activity);
+        }
+        finally
+        {
+            comparer.Release.TrySetResult();
+            await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        Assert.Equal(ComparisonActivity.Complete, workspace.Activity);
+        Assert.False(workspace.LiveComparison);
+    }
+
+    [Fact]
+    public async Task DisposingTheWorkspaceCancelsActiveWorkAndRejectsItsResult()
+    {
+        var comparer = new GatedComparer();
+        using var workspace = CreateWorkspace(comparer);
+        workspace.SetTexts("slow", "right");
+        Task pending = workspace.PendingComparison;
+        await comparer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            workspace.Dispose();
+            Assert.True(comparer.OldToken.IsCancellationRequested);
+        }
+        finally
+        {
+            comparer.Release.TrySetResult();
+            await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        Assert.Null(workspace.Result);
+        Assert.Null(workspace.Alignment);
+        Assert.Equal(ComparisonActivity.Idle, workspace.Activity);
+    }
+
+    [Fact]
+    public async Task TransferLabelsExplainDeletionAndNoInlineDetailIsReportedClearly()
+    {
+        using var workspace = CreateWorkspace();
+        workspace.SetTexts("", "added\n");
+        await workspace.PendingComparison;
+        Assert.False(workspace.CanClearLeft);
+        Assert.True(workspace.CanClearRight);
+        Assert.True(workspace.MoveNext());
+        await workspace.PendingDetails;
+        Assert.Equal("Remove right block", workspace.CopyToRightText);
+        Assert.Contains("no corresponding lines", workspace.CopyToRightHint);
+
+        workspace.SetTexts(" ", "");
+        workspace.IgnoreTrailingWhitespace = true;
+        await workspace.PendingComparison;
+        Assert.True(workspace.MoveNext());
+        await workspace.PendingDetails;
+        Assert.Empty(workspace.SelectedDetails!.Value);
+        Assert.Contains("Line-level difference", workspace.DetailText);
+        Assert.Equal("Remove left block", workspace.CopyToLeftText);
+    }
+
+    [Fact]
     public async Task IndividualFiltersAndResetKeepTheOriginalInputs()
     {
         using var workspace = CreateWorkspace();

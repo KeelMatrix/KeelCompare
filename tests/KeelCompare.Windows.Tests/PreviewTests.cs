@@ -36,6 +36,18 @@ public class PreviewTests
         editor.Redo();
         Assert.Equal(text, editor.Text);
 
+        editor.Select(3, 1);
+        clipboard = "X\nY";
+        ApplicationCommands.Paste.Execute(null, editor.TextArea);
+        Assert.Equal(text[..3] + clipboard + text[4..], editor.Text);
+        editor.Undo();
+        Assert.Equal(text, editor.Text);
+        editor.Select(3, 1);
+        clipboard = string.Empty;
+        ApplicationCommands.Paste.Execute(null, editor.TextArea);
+        Assert.Equal(text, editor.Text);
+        Assert.Equal(1, editor.SelectionLength);
+
         editor.SelectAll();
         clipboard = string.Empty;
         ApplicationCommands.Copy.Execute(null, editor.TextArea);
@@ -79,6 +91,58 @@ public class PreviewTests
             Assert.False(workspace.IgnoreCase);
             Assert.Equal(false, window.IgnoreCaseCheck.IsChecked);
             Assert.Equal("Case", window.LeftEditor.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task FirstRunControlsAndExplicitCompareGuideTheUserToAChange() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window, 864, 480);
+            Assert.False(window.AlignedViewCheck.IsEnabled);
+            Assert.False(window.ClearLeftButton.IsEnabled);
+            Assert.False(window.ClearRightButton.IsEnabled);
+            Assert.False(window.SwapButton.IsEnabled);
+            Assert.False(window.CopyToLeftButton.IsEnabled);
+            window.SetAlignedView(true);
+            Assert.Equal(Visibility.Visible, window.EditorSurface.Visibility);
+            Assert.Equal(Visibility.Collapsed, window.ReviewSurface.Visibility);
+            SavePreviewIfRequested(Render(window, 864, 480), "KEELCOMPARE_QA_STARTUP_PATH");
+
+            window.LeftEditor.InsertPlainText("old\nanchor\nend\n");
+            window.RightEditor.InsertPlainText("new\nanchor\nextra\nend\n");
+            await workspace.PendingComparison;
+            await LayoutAsync(window, 864, 480);
+            Assert.Equal(-1, workspace.SelectedChangeIndex);
+            Assert.True(window.AlignedViewCheck.IsEnabled);
+            var result = workspace.Result;
+
+            Click(window.CompareButton);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Same(result, workspace.Result);
+            Assert.Equal(0, workspace.SelectedChangeIndex);
+            Assert.True(window.CopyToLeftButton.IsEnabled);
+            Assert.Equal("1 of 2", window.NavigationStatusText.Text);
+
+            var added = workspace.Result!.Changes[1].Right.Text;
+            var view = window.RightEditor.TextArea.TextView;
+            int lineNumber = window.RightEditor.Document.GetLineByOffset(added.Start).LineNumber;
+            var visual = view.GetVisualLine(lineNumber);
+            Assert.NotNull(visual);
+            Assert.True(window.RightEditor.SelectMarkerAt(visual.VisualTop - view.VerticalOffset + visual.Height / 2));
+            await LayoutAsync(window, 864, 480);
+            Assert.Equal(1, workspace.SelectedChangeIndex);
+            Assert.Equal("Remove right block", window.CopyToRightButton.Content);
+            AssertFits(window, window.CopyToRightButton);
+            AssertFits(window, window.NextButton);
+            AssertFits(window, window.ClearRightButton);
         }
         finally
         {
@@ -265,6 +329,49 @@ public class PreviewTests
     });
 
     [Fact]
+    public Task ManualReviewUndoRestoresTextAndOffersAnExitWhileResultsAreStale() => RunStaAsync(async () =>
+    {
+        const string left = "anchor\nend";
+        const string right = "anchor\nextra\nend";
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero) { LiveComparison = false };
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window);
+            window.LeftEditor.InsertPlainText(left);
+            window.RightEditor.InsertPlainText(right);
+            await workspace.CompareNowAsync();
+            await LayoutAsync(window);
+            window.SetAlignedView(true);
+            await LayoutAsync(window);
+            window.ReviewList.SelectedIndex = 1;
+            Assert.Equal("Remove right block", window.CopyToRightButton.Content);
+            Click(window.CopyToRightButton);
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            Assert.Equal(left, window.RightEditor.Text);
+            Assert.Equal(ComparisonStatus.Identical, workspace.Result!.Status);
+
+            Execute(window.ReviewUndoRightButton);
+            await LayoutAsync(window);
+            Assert.Equal(right, window.RightEditor.Text);
+            Assert.Null(workspace.Result);
+            Assert.True(window.AlignedViewCheck.IsEnabled);
+            Assert.Contains("return to editing", workspace.ReviewStatusText);
+            Assert.False(window.CopyToRightButton.IsEnabled);
+
+            window.SetAlignedView(false);
+            await LayoutAsync(window);
+            Assert.Equal(Visibility.Visible, window.EditorSurface.Visibility);
+            Assert.False(window.AlignedViewCheck.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
     public Task ScrollLinkUsesAlignedRowsAndCanBeUnlocked() => RunStaAsync(async () =>
     {
         string left = string.Concat(Enumerable.Range(0, 400).Select(i => $"row {i}\n"));
@@ -286,6 +393,15 @@ public class PreviewTests
             window.LeftEditor.TryGetTopPosition(out int sourceOffset, out double sourceWithin);
             Assert.True(alignment.Right.Lines[180].Start == rightOffset,
                 $"Source {sourceOffset}/{sourceWithin}, expected {alignment.Right.Lines[180].Start}, actual {rightOffset}/{rightWithin}, Y {window.RightEditor.VerticalOffset}");
+
+            // Scroll again before idle processing resumes. The initiating pane
+            // must remain able to update its linked destination.
+            window.LeftEditor.ScrollToTopPosition(alignment.Left.Lines[120].Start);
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            window.LeftEditor.ScrollToTopPosition(alignment.Left.Lines[140].Start);
+            await LayoutAsync(window);
+            Assert.True(window.RightEditor.TryGetTopPosition(out rightOffset, out _));
+            Assert.Equal(alignment.Right.Lines[220].Start, rightOffset);
 
             window.RightEditor.ScrollToTopPosition(alignment.Right.Lines[260].Start);
             await LayoutAsync(window);
@@ -348,6 +464,177 @@ public class PreviewTests
         }
     });
 
+    [Fact]
+    public Task VisibleHighlightCacheFollowsScrollingAndEvictsOffscreenBlocks() => RunStaAsync(async () =>
+    {
+        string left = string.Concat(Enumerable.Range(0, 600).Select(i => $"row {i}\n"));
+        string right = string.Concat(Enumerable.Range(0, 600)
+            .Select(i => i is 5 or 300 or 595 ? $"change {i}\n" : $"row {i}\n"));
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window);
+            window.LinkScrollingCheck.IsChecked = false;
+            window.LeftEditor.InsertPlainText(left);
+            window.RightEditor.InsertPlainText(right);
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            var alignment = workspace.Alignment!;
+
+            ScrollBoth(0);
+            await LayoutAsync(window);
+            await workspace.PendingDetails;
+            Assert.Equal(new[] { 0 }, workspace.InlineDetails.Keys.Order());
+
+            ScrollBoth(285);
+            await LayoutAsync(window);
+            await workspace.PendingDetails;
+            Assert.Equal(new[] { 1 }, workspace.InlineDetails.Keys.Order());
+
+            void ScrollBoth(int line)
+            {
+                window.LeftEditor.ScrollToTopPosition(alignment.Left.Lines[line].Start);
+                window.RightEditor.ScrollToTopPosition(alignment.Right.Lines[line].Start);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task UnusualUtf16AndControlCharactersSurviveRenderingAndTransfer() => RunStaAsync(async () =>
+    {
+        const string left = "a\0b\ud800\nHebrew אבג and 😀";
+        const string right = "a\0c\udc00\nHebrew אבג and 😀";
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window);
+            window.LeftEditor.InsertPlainText(left);
+            window.RightEditor.InsertPlainText(right);
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            Assert.Equal(left, window.LeftEditor.Text);
+            Assert.Equal(right, window.RightEditor.Text);
+            Assert.Equal(1, workspace.ChangeCount);
+            _ = Render(window);
+
+            window.SetAlignedView(true);
+            await LayoutAsync(window);
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+            _ = Render(window);
+            window.ReviewList.SelectedIndex = 0;
+            Click(window.CopyToRightButton);
+            await workspace.PendingComparison;
+            Assert.Equal(left, window.RightEditor.Text);
+            Assert.Equal(ComparisonStatus.Identical, workspace.Result!.Status);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task DenseSingleLineDifferencesRenderInBothViews() => RunStaAsync(async () =>
+    {
+        string left = string.Concat(Enumerable.Repeat("same old ", 3000));
+        string right = string.Concat(Enumerable.Repeat("same new ", 3000));
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window);
+            window.LeftEditor.InsertPlainText(left);
+            window.RightEditor.InsertPlainText(right);
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+            Assert.Equal(3000, workspace.InlineDetails[0].Length);
+            Assert.True(ContainsColor(Render(window), 249, 180, 185));
+
+            window.SetAlignedView(true);
+            await LayoutAsync(window);
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+            Assert.Single(window.ReviewList.Items);
+            var review = Render(window);
+            Assert.True(ContainsColor(review, 229, 246, 234));
+            Assert.True(ContainsColor(review, 249, 180, 185));
+            var scroll = FindVisualChild<ScrollViewer>(window.ReviewList);
+            Assert.NotNull(scroll);
+            Assert.True(scroll.ScrollableHeight > 0);
+            scroll.ScrollToEnd();
+            await LayoutAsync(window, 864, 480);
+            Assert.True(scroll.VerticalOffset > 0);
+            var text = FindVisualChild<ReviewTextElement>(window.ReviewList);
+            Assert.NotNull(text);
+            Assert.True(text.ActualHeight + text.Margin.Top + text.Margin.Bottom + 1 >= text.DesiredSize.Height);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task RapidEditingFilterAndHighlightChangesLeaveOnlyTheFinalResult() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.FromMilliseconds(20));
+        var window = new MainWindow(workspace);
+        try
+        {
+            await LayoutAsync(window);
+            for (int i = 0; i < 40; i++)
+            {
+                window.LeftEditor.Document.Replace(0, window.LeftEditor.Document.TextLength, $"left {i}\ncommon\n");
+                window.RightEditor.Document.Replace(0, window.RightEditor.Document.TextLength, $"right {i}\ncommon\n");
+                workspace.IgnoreCase = i % 2 == 0;
+                workspace.DetailLevel = (InlineDetailLevel)(i % 3);
+                if (i % 4 == 0)
+                {
+                    _ = workspace.CompareNowAsync();
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                }
+            }
+
+            workspace.ResetFilters();
+            workspace.DetailLevel = InlineDetailLevel.Characters;
+            await workspace.CompareNowAsync();
+            await LayoutAsync(window);
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+            Assert.Equal(window.LeftEditor.Text, workspace.Result!.Left);
+            Assert.Equal(window.RightEditor.Text, workspace.Result.Right);
+            Assert.Same(workspace.Result, workspace.Alignment!.Comparison);
+            Assert.Equal(ComparisonActivity.Complete, workspace.Activity);
+            Assert.Equal(1, workspace.ChangeCount);
+            Assert.All(workspace.InlineDetails.Keys, index => Assert.Equal(0, index));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        if (parent is T match)
+            return match;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            if (FindVisualChild<T>(VisualTreeHelper.GetChild(parent, i)) is { } found)
+                return found;
+        }
+        return null;
+    }
+
     private static void AssertVisible(ComparisonEditor editor, int offset)
     {
         var line = editor.Document.GetLineByOffset(offset);
@@ -370,23 +657,33 @@ public class PreviewTests
         command.Execute(button.CommandParameter, button.CommandTarget);
     }
 
-    private static async Task LayoutAsync(MainWindow window)
+    private static void AssertFits(MainWindow window, FrameworkElement element)
+    {
+        var content = (FrameworkElement)window.Content;
+        var bounds = element.TransformToAncestor(content).TransformBounds(new Rect(element.RenderSize));
+        Assert.InRange(bounds.Left, 0, content.ActualWidth);
+        Assert.InRange(bounds.Top, 0, content.ActualHeight);
+        Assert.True(bounds.Right <= content.ActualWidth + 1);
+        Assert.True(bounds.Bottom <= content.ActualHeight + 1);
+    }
+
+    private static async Task LayoutAsync(MainWindow window, int width = 1200, int height = 720)
     {
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var content = (FrameworkElement)window.Content;
-        content.Measure(new Size(1200, 720));
-        content.Arrange(new Rect(0, 0, 1200, 720));
+        content.Measure(new Size(width, height));
+        content.Arrange(new Rect(0, 0, width, height));
         content.UpdateLayout();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
 
-    private static RenderTargetBitmap Render(MainWindow window)
+    private static RenderTargetBitmap Render(MainWindow window, int width = 1200, int height = 720)
     {
         var content = (FrameworkElement)window.Content;
-        var bitmap = new RenderTargetBitmap(1200, 720, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         var background = new DrawingVisual();
         using (var drawing = background.RenderOpen())
-            drawing.DrawRectangle(window.Background, null, new Rect(0, 0, 1200, 720));
+            drawing.DrawRectangle(window.Background, null, new Rect(0, 0, width, height));
         bitmap.Render(background);
         bitmap.Render(content);
         return bitmap;

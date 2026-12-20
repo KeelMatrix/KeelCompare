@@ -1,3 +1,4 @@
+using System.Globalization;
 using KeelCompare.Application;
 using KeelCompare.Core;
 using Xunit;
@@ -73,6 +74,84 @@ public class ComparisonInvariantTests
         }
 
         string Input() => string.Concat(Enumerable.Range(0, random.Next(15))
+            .Select(_ => pieces[random.Next(pieces.Length)]));
+    }
+
+    [Fact]
+    public void RepeatedlyCopyingTheFirstChangeConvergesAfterRecomparison()
+    {
+        var random = new Random(731);
+        string[] pieces = ["a\r", "A\n", "b\r\n", "\n", "\r", " \t\r", "\u2028", "x", " "];
+        for (int trial = 0; trial < 400; trial++)
+        {
+            string source = Input(), target = Input();
+            var options = Options(trial % 16);
+            int moves = 0;
+            while (true)
+            {
+                var result = _comparer.Compare(source, target, options);
+                if (result.Changes.IsEmpty)
+                    break;
+                string previous = target;
+                target = ChangeTransfer.Create(LineAlignment.Create(result), 0, ComparisonSide.Right).Apply(target);
+                Assert.NotEqual(previous, target);
+                Assert.True(++moves <= 50, Diagnostic(source, target, options, trial));
+            }
+            Assert.True(Equivalent(Parse(source, options), Parse(target, options), options));
+        }
+
+        string Input() => string.Concat(Enumerable.Range(0, random.Next(12))
+            .Select(_ => pieces[random.Next(pieces.Length)]));
+    }
+
+    [Fact]
+    public void FilteredInlineRangesRemainOrderedAndOnOriginalGraphemeBoundaries()
+    {
+        var random = new Random(816);
+        string[] pieces = ["a", "A", "\t", " ", "\r", "\n", "\u0085", "\u2028", "\u2029",
+            "👩🏽‍💻", "🇯", "🇵", "e\u0301", "\u0600", "\u06dd", "\u200d", "\u0308", "न",
+            "\u094d", "\ud800", "\udc00", "\u2003"];
+        for (int trial = 0; trial < 1200; trial++)
+        {
+            string left = Input(), right = Input();
+            var options = Options(trial % 16);
+            var result = _comparer.Compare(left, right, options);
+            var a = StringInfo.ParseCombiningCharacters(left).Append(left.Length).ToHashSet();
+            var b = StringInfo.ParseCombiningCharacters(right).Append(right.Length).ToHashSet();
+
+            for (int index = 0; index < result.Changes.Length; index++)
+            {
+                var line = result.Changes[index];
+                var words = result.CompareWords(index);
+                Check(words.Changes, line.Left.Text, line.Right.Text);
+                for (int j = 0; j < words.Changes.Length; j++)
+                {
+                    var word = words.Changes[j];
+                    Check(words.CompareCharacters(j), word.Left, word.Right);
+                }
+            }
+
+            void Check(IReadOnlyList<TextChange> changes, TextRange leftParent, TextRange rightParent)
+            {
+                int previousLeft = leftParent.Start, previousRight = rightParent.Start;
+                foreach (var change in changes)
+                {
+                    var x = change.Left;
+                    var y = change.Right;
+                    Assert.InRange(x.Start, previousLeft, leftParent.End);
+                    Assert.InRange(y.Start, previousRight, rightParent.End);
+                    Assert.InRange(x.End, x.Start, leftParent.End);
+                    Assert.InRange(y.End, y.Start, rightParent.End);
+                    Assert.True(x.Length + y.Length > 0);
+                    Assert.True(a.Contains(x.Start) && a.Contains(x.End) && b.Contains(y.Start) && b.Contains(y.End),
+                        Diagnostic(left, right, options, trial) + $" {change}");
+                    previousLeft = x.End;
+                    previousRight = y.End;
+                }
+            }
+        }
+
+        string Input() => string.Concat(Enumerable.Range(0, random.Next(40))
             .Select(_ => pieces[random.Next(pieces.Length)]));
     }
 
