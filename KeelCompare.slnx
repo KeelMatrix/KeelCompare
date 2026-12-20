@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/KeelCompare.Core/KeelCompare.Core.csproj" />
+    <Project Path="src/KeelCompare.Application/KeelCompare.Application.csproj" />
+    <Project Path="src/KeelCompare.Windows/KeelCompare.Windows.csproj" />
+  </Folder>
+</Solution>
