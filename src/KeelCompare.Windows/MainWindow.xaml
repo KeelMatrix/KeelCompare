@@ -125,8 +125,8 @@
                     <MenuItem x:Name="WordWrapMenu" Header="_Word wrap in editors" IsCheckable="True" Checked="OnWordWrap" Unchecked="OnWordWrap" />
                     <MenuItem x:Name="WhitespaceMenu" Header="Visible white_space" IsCheckable="True" Checked="OnWhitespace" Unchecked="OnWhitespace" />
                     <Separator />
-                    <MenuItem Header="Zoom _in" InputGestureText="Ctrl++" Click="OnZoomIn" />
-                    <MenuItem Header="Zoom _out" InputGestureText="Ctrl+-" Click="OnZoomOut" />
+                    <MenuItem x:Name="ZoomInMenu" Header="Zoom _in" InputGestureText="Ctrl++" Click="OnZoomIn" />
+                    <MenuItem x:Name="ZoomOutMenu" Header="Zoom _out" InputGestureText="Ctrl+-" Click="OnZoomOut" />
                     <MenuItem Header="Reset _zoom" InputGestureText="Ctrl+0" Click="OnZoomReset" />
                     <Separator />
                     <MenuItem x:Name="DarkModeMenu" Header="_Dark mode" IsCheckable="True" Checked="OnDarkMode" Unchecked="OnDarkMode" />

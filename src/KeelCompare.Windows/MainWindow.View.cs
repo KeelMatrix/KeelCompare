@@ -153,6 +153,8 @@ public partial class MainWindow
         AutomationProperties.SetName(ZoomLevelButton, $"Reset zoom, current zoom {appearance.ZoomPercent} percent");
         ZoomInButton.IsEnabled = appearance.ZoomPercent < MaximumZoom;
         ZoomOutButton.IsEnabled = appearance.ZoomPercent > MinimumZoom;
+        ZoomInMenu.IsEnabled = ZoomInButton.IsEnabled;
+        ZoomOutMenu.IsEnabled = ZoomOutButton.IsEnabled;
     }
 
     private static (int Offset, double WithinLine)? CaptureAnchor(ComparisonEditor editor) =>
@@ -256,7 +258,7 @@ public partial class MainWindow
         if (_lastFindMatch is { } match && ReferenceEquals(sender, match.Editor))
             _lastFindMatch = null;
         if (IsFindOpen && ReferenceEquals(sender, FindEditor))
-            SetFindStatus(FindTextBox.Text.Length == 0 ? "Enter search text" : "Press Enter to find");
+            SetFindStatus(FindTextBox.Text.Length == 0 ? "Enter search text" : "Press F3 to find");
     }
 
     private void ContinueFind(bool forward)

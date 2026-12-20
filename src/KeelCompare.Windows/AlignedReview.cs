@@ -88,9 +88,12 @@ public sealed class AlignedReview : ListBox
         RebuildItems();
         RevealRow(row);
         SelectedIndex = _projection.IndexOfRow(row);
+        var selected = SelectedItem;
+        var focused = Keyboard.FocusedElement;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (ItemContainerGenerator.ContainerFromIndex(SelectedIndex) is ListBoxItem item)
+            if (IsVisible && Equals(SelectedItem, selected) && Keyboard.FocusedElement == focused &&
+                ItemContainerGenerator.ContainerFromIndex(SelectedIndex) is ListBoxItem item)
                 item.Focus();
         }));
     }

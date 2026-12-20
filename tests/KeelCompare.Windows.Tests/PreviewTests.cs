@@ -25,12 +25,15 @@ public class PreviewTests
         var store = new ViewPreferencesStore(Path.Combine(directory, "view.json"));
         try
         {
-            var first = new MainWindow(new WorkspaceViewModel(new TextComparer()), new TestFileInteraction(), store);
+            var workspace = new WorkspaceViewModel(new TextComparer());
+            var first = new MainWindow(workspace, new TestFileInteraction(), store);
             await LayoutAsync(first);
             first.WordWrapMenu.IsChecked = true;
             first.WhitespaceMenu.IsChecked = true;
             first.LinkScrollingCheck.IsChecked = false;
             first.ChangesOnlyCheck.IsChecked = true;
+            first.DarkModeMenu.IsChecked = true;
+            first.HighlightModeCombo.SelectedItem = InlineDetailLevel.Characters;
             first.HandleShortcut(Key.Add, ModifierKeys.Control);
             first.Close();
             var restored = new MainWindow(new WorkspaceViewModel(new TextComparer()), new TestFileInteraction(), store);
@@ -41,12 +44,64 @@ public class PreviewTests
                 Assert.True(restored.LeftEditor.Options.ShowSpaces);
                 Assert.False(restored.LinkScrollingCheck.IsChecked);
                 Assert.True(restored.ChangesOnlyCheck.IsChecked);
+                Assert.True(restored.DarkModeMenu.IsChecked);
+                Assert.Equal(InlineDetailLevel.Characters, restored.HighlightModeCombo.SelectedItem);
                 Assert.Equal("110%", restored.ZoomLevelButton.Content);
                 Assert.Empty(restored.LeftEditor.Text);
             }
             finally { restored.Close(); }
         }
         finally { Directory.Delete(directory, true); }
+    });
+
+    [Fact]
+    public Task FileDropTargetsTheResizedPaneAndReviewUsesItsOwnDivider() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            window.EditorSurface.ColumnDefinitions[0].Width = new GridLength(700);
+            await LayoutAsync(window);
+            Assert.True(window.EditorSurface.ActualWidth / 2 < 650);
+            Assert.Equal(ComparisonSide.Left, window.DropSideAt(new Point(650, 15)));
+            Assert.Equal(ComparisonSide.Right, window.DropSideAt(new Point(730, 15)));
+            window.EditorSurface.ColumnDefinitions[0].Width = new GridLength(360);
+            await LayoutAsync(window);
+            Assert.Equal(ComparisonSide.Right, window.DropSideAt(new Point(450, 15)));
+
+            window.LeftEditor.Text = "left";
+            window.RightEditor.Text = "right";
+            await workspace.PendingComparison;
+            window.SetAlignedView(true);
+            await LayoutAsync(window);
+            Assert.Equal(ComparisonSide.Left, window.DropSideAt(new Point(450, 15)));
+            Assert.Equal(ComparisonSide.Right, window.DropSideAt(new Point(730, 15)));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task ZoomLimitsDisableBothMenuAndFooterCommands() => RunStaAsync(async () =>
+    {
+        var window = new MainWindow(new WorkspaceViewModel(new TextComparer()), new TestFileInteraction());
+        try
+        {
+            await LayoutAsync(window);
+            for (int i = 0; i < 15; i++) window.HandleShortcut(Key.Add, ModifierKeys.Control);
+            Assert.Equal("200%", window.ZoomLevelButton.Content);
+            Assert.False(window.ZoomInButton.IsEnabled);
+            Assert.False(window.ZoomInMenu.IsEnabled);
+            for (int i = 0; i < 15; i++) window.HandleShortcut(Key.Subtract, ModifierKeys.Control);
+            Assert.Equal("70%", window.ZoomLevelButton.Content);
+            Assert.False(window.ZoomOutButton.IsEnabled);
+            Assert.False(window.ZoomOutMenu.IsEnabled);
+            window.HandleShortcut(Key.D0, ModifierKeys.Control);
+            Assert.True(window.ZoomInMenu.IsEnabled);
+            Assert.True(window.ZoomOutMenu.IsEnabled);
+            Assert.Equal("100%", window.ZoomLevelButton.Content);
+        }
+        finally { window.Close(); }
     });
 
     [Fact]
@@ -201,7 +256,9 @@ public class PreviewTests
                 Assert.NotNull(about.Icon);
                 Assert.True(Assert.IsType<BitmapImage>(about.MascotArtwork.Source).PixelWidth > 0);
                 Assert.Same(PreviewPalette.Dark.Page, about.Background);
-                Assert.False(string.IsNullOrWhiteSpace(about.VersionText.Text));
+                var version = (System.Reflection.AssemblyInformationalVersionAttribute)typeof(AboutWindow).Assembly
+                    .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false).Single();
+                Assert.Equal($"Windows preview · {version.InformationalVersion.Split('+', 2)[0]}", about.VersionText.Text);
             }
             finally
             {

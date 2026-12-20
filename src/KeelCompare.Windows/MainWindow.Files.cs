@@ -131,15 +131,21 @@ public partial class MainWindow
         if (_files.IsBusy || e.Data.GetData(DataFormats.FileDrop) is not string[] paths)
             return;
 
-        var point = e.GetPosition(_reviewMode ? ReviewSurface : EditorSurface);
-        double width = _reviewMode ? ReviewSurface.ActualWidth : EditorSurface.ActualWidth;
-        double height = _reviewMode ? ReviewSurface.ActualHeight : EditorSurface.ActualHeight;
-        var side = point.X >= 0 && point.X <= width && point.Y >= 0 && point.Y <= height
-            ? point.X < width / 2 ? ComparisonSide.Left : ComparisonSide.Right
-            : _activeSide;
+        var side = DropSideAt(e.GetPosition(_reviewMode ? ReviewSurface : EditorSurface));
         _activeSide = side;
         if (await _files.DropAsync(paths, side) && !_closed)
             FocusPane(side);
+    }
+
+    internal ComparisonSide DropSideAt(Point point)
+    {
+        FrameworkElement surface = _reviewMode ? ReviewSurface : EditorSurface;
+        if (point.X < 0 || point.X > surface.ActualWidth || point.Y < 0 || point.Y > surface.ActualHeight)
+            return _activeSide;
+
+        double boundary = _reviewMode ? surface.ActualWidth / 2
+            : EditorSurface.ColumnDefinitions[0].ActualWidth + EditorSurface.ColumnDefinitions[1].ActualWidth / 2;
+        return point.X < boundary ? ComparisonSide.Left : ComparisonSide.Right;
     }
 
     private bool HandleFileShortcut(Key key, ModifierKeys modifiers)

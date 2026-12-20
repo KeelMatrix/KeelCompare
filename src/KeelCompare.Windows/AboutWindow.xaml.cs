@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 
 namespace KeelCompare.Windows;
@@ -11,6 +12,9 @@ public partial class AboutWindow : Window
             Resources.MergedDictionaries.Add(controlTheme);
         palette.Apply(Resources);
 
-        VersionText.Text = $"Windows preview · {typeof(AboutWindow).Assembly.GetName().Version?.ToString(3)}";
+        var assembly = typeof(AboutWindow).Assembly;
+        string version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? assembly.GetName().Version?.ToString(3) ?? string.Empty;
+        VersionText.Text = $"Windows preview · {version.Split('+', 2)[0]}";
     }
 }
