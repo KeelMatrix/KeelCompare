@@ -104,13 +104,31 @@ public class PreviewTests
             ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(window);
             Assert.Equal(0, Assert.IsType<ReviewRow>(window.ReviewList.Items[0]).HiddenCount);
+            Assert.True(window.ReviewList.HasExpandedContext);
             window.ReviewList.CollapseContext();
             await LayoutAsync(window);
+            Assert.False(window.ReviewList.HasExpandedContext);
             Assert.InRange(window.ReviewList.Items.Count, 3, 40);
 
-            Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
-            Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
-            Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
+            window.ReviewList.SelectedIndex = 0;
+            var source = PresentationSource.FromVisual(window.ReviewList)!;
+            var enter = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Enter)
+            {
+                RoutedEvent = Keyboard.KeyDownEvent
+            };
+            window.ReviewList.RaiseEvent(enter);
+            Assert.True(enter.Handled);
+            Assert.True(window.ReviewList.HasExpandedContext);
+            window.ReviewList.CollapseContext();
+            for (int i = 0; i < 3; i++)
+            {
+                var next = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.F7)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent
+                };
+                window.ReviewList.RaiseEvent(next);
+                Assert.True(next.Handled);
+            }
             await LayoutAsync(window);
             Assert.Equal(2, workspace.SelectedChangeIndex);
             Assert.Equal(99_900, Assert.IsType<ReviewRow>(window.ReviewList.SelectedItem).Row.LeftLine);
