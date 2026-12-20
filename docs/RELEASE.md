@@ -21,13 +21,13 @@ To verify an upgrade and preference preservation, add `-UpgradeFromDirectory '<p
 
 Preview packages are unsigned. Public release preparation includes appropriate code signing and validation on clean Windows systems. The packaging workflow runs locally.
 
-The local preview installer was built with the non-commercial Inno Setup 6.7.4 compiler. Its install, launch and uninstall smoke test passed in an isolated folder on the development machine. Use an appropriately licensed compiler for any commercial distribution.
+The preview.2 installer was built with the non-commercial Inno Setup 6.7.4 compiler. A clean install and an upgrade from preview.1 both passed in isolated folders on the development machine. The checks verified package hashes, application version, startup, saved preferences and uninstall. Use an appropriately licensed compiler for any commercial distribution.
 
 ## Accessibility and performance checks
 
 The Windows integration suite includes an off-screen live window backed by a real HWND. It checks Windows UI Automation toggle and invoke patterns, keyboard change navigation, expandable context, original line-number mapping and compact layout with a 192-DPI render. Existing tests cover the dark and system high-contrast palettes. Full Narrator audio, physical-display DPI transitions and a complete human keyboard-only walkthrough remain interactive release checks.
 
-The synthetic large-file integration test opens 100,000 lines per pane with three changed blocks, renders the full aligned review, switches to changes-only and navigates/expands context. A local isolated run recorded about 0.74 seconds for open/compare/layout, 0.24 seconds for the changes-only projection/layout and 260 MiB of test-process working set. These are local observations, including the test host, rather than performance guarantees.
+The synthetic large-file integration test opens 100,000 lines per pane with three changed blocks, renders the full aligned review, switches to changes-only and navigates/expands context. A local isolated QA run on preview.2 recorded about 0.60 seconds for open/compare/layout, 0.20 seconds for the changes-only projection/layout and 253 MiB of test-process working set. These are local observations, including the test host.
 
 Run the portable comparison benchmarks with:
 

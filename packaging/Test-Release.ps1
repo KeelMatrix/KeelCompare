@@ -86,7 +86,7 @@ try {
         if ($preferences.ZoomPercent -ne 130 -or -not $preferences.ChangesOnly) {
             throw 'Upgrade lost the existing view preferences.'
         }
-        Write-Output 'Upgrade and preference migration passed.'
+        Write-Output 'Upgrade and preference preservation passed.'
     }
     Write-Output 'Install and launch passed.'
 }
