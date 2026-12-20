@@ -25,18 +25,20 @@ The first usable version should answer three questions quickly. What changed? Wh
 
 ## 3. Support files and sharing
 
-- Open or drop one text file per pane. Drop two together to fill both. Show filenames, encoding and line-ending style. Explain unreadable or binary input without clearing existing text.
-- Save either edited pane with Save As. Confirm overwrites and warn before discarding unsaved edits.
-- Copy a plain-text change summary or export a self-contained side-by-side HTML report with the active filters listed.
+- [x] Open or drop one text file per pane. Drop two together to fill both. Show filenames, encoding and line-ending style. Explain unreadable or binary input without clearing existing text.
+- [x] Save either edited pane with Save As. Confirm overwrites, check for external file changes and warn before discarding unsaved edits.
+- [x] Copy a plain-text change summary or export a text report or a self-contained side-by-side HTML report with the active filters listed.
 
-**Tests** — Round-trip UTF-8 and BOM-marked UTF-16 fixtures. Check cancelled dialogs, read failures, overwrite protection and HTML escaping.
+**Tests** — Local tests round-trip UTF-8 and BOM-marked UTF-16/32 fixtures and cover cancelled dialogs, read failures, overwrite protection, HTML escaping and the Windows editor workflow.
 
 ## 4. Prepare the Windows release
 
-- Add find in either pane, a changes-only view with expandable context, word wrap, zoom and visible whitespace.
-- Refine Unicode line numbering in the editable gutter.
-- Support light, dark and high-contrast themes. Check screen reader announcements and keyboard-only use.
-- Keep large comparisons cancellable, render only visible rows and measure time and memory on representative large files. Package a Windows build for local installation.
+- [x] Find in either pane, editor word wrap, text zoom and visible whitespace.
+- [x] Unicode physical line numbering in the editable gutter, with wrapping, change markers and linked scrolling.
+- [x] Light, dark and Windows high-contrast palettes, keyboard find and zoom shortcuts, accessible control names and live status announcements.
+- [ ] Changes-only view with expandable context.
+- [ ] Complete interactive screen reader, keyboard-only and high-DPI release checks.
+- [ ] Measure time and memory on representative large files and package a Windows build for local installation. Large comparisons are cancellable and review rows are virtualized.
 
 **Tests** — Track large-file regressions locally. Verify installation, launch and uninstall on a clean Windows environment.
 

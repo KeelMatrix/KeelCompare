@@ -2,7 +2,7 @@
 
 KeelMatrix’s Windows-first desktop app for comparing any two texts locally. No Git repository required.
 
-**Current status.** The Windows preview has editable panes, live and manual comparison, all comparison filters, linked scrolling, an aligned review view, word and character highlights, and undoable change transfers. Everything is processed locally. See the [development plan](docs/ROADMAP.md) for upcoming features.
+**Current status.** The Windows preview includes editable panes, live and manual comparison, filters, linked scrolling, an aligned review, inline highlights, undoable change transfers, file workflows, report export, find and text display controls. Light, dark and Windows high-contrast palettes are supported. Everything is processed locally. See the [development plan](docs/ROADMAP.md) for upcoming features.
 
 ## Architecture
 
@@ -11,8 +11,8 @@ Dependencies point inward. `Windows → Application → Core`.
 | Project | Target | Responsibility |
 | --- | --- | --- |
 | [Core](src/KeelCompare.Core) | `net10.0` | Cancellable text comparison, original source ranges and on-demand inline changes. |
-| [Application](src/KeelCompare.Application) | `net10.0` | Workspace snapshots, debounced comparison, row alignment, visible inline details and change transfer plans. |
-| [Windows](src/KeelCompare.Windows) | `net10.0-windows` | WPF window and AvalonEdit controls, linked scroll, virtualized review rows, clipboard commands and undo history. |
+| [Application](src/KeelCompare.Application) | `net10.0` | Workspace snapshots, debounced comparison, alignment, change transfer plans, literal search, text files and reports. |
+| [Windows](src/KeelCompare.Windows) | `net10.0-windows` | WPF and AvalonEdit controls, virtualized review, Unicode gutter, view controls, themes, clipboard and file dialogs. |
 | [Tests](tests/KeelCompare.Tests) | `net10.0` | Portable xUnit tests for Core and Application, with Coverlet for local coverage. |
 | [Windows tests](tests/KeelCompare.Windows.Tests) | `net10.0-windows` | WPF smoke tests for editing commands, rendering, controls and navigation. |
 | [Benchmarks](bench) | `net10.0` | Synthetic workloads for measuring comparison time and managed allocations locally. |
@@ -32,22 +32,33 @@ dotnet run --project src/KeelCompare.Windows -c Release
 
 ## Using the Windows preview
 
-1. Type or paste text into the two panes. Each pane has its own undo and redo history. Swap exchanges the texts and Clear empties one pane.
+1. Type or paste text into the two panes, use the Open buttons, or drop a file onto a pane. Use File → Open pair or drop two files together to populate both panes in the order supplied by Windows. File headers show the filename, encoding, line endings and an asterisk for unsaved edits. Each pane has its own undo and redo history. Swap text exchanges buffer contents and keeps the two file associations. Clear empties the respective buffer.
 2. Live compare runs after a 300 ms pause in editing. Turn it off for manual comparison. Compare now starts a pending comparison immediately, reuses current results, and selects or reveals a change when one is available. Cancel stops pending work.
 3. Choose the filters you need. Reset filters restores exact comparison. Status and counts describe changed blocks.
 4. Click a change marker beside an editor or use Previous and Next to inspect a change. Visible changes have word highlights by default. The Highlights selector switches between words, characters and lines. Character highlights follow complete Unicode text elements.
 5. Link scrolling keeps the editors near corresponding lines when the comparison is current. Turn it off to scroll independently. Aligned review becomes available when a comparison completes and displays matching lines in shared rows, with gaps for additions and removals. Select a changed row or navigate with the same Previous and Next controls, then return to the editors to type.
 6. Use Copy to left or Copy to right to take the selected block from the opposite pane. When the source has no corresponding lines, the action is labeled Remove left block or Remove right block. Each transfer refreshes the comparison immediately and can be undone in the destination pane. With Ignore blank lines enabled, the transfer retains destination blank lines and copies the source's visible lines.
+7. Use Ctrl+F to find literal text in either pane. Switch the search pane, toggle Match case, and move between occurrences using Enter, Shift+Enter, F3 or Shift+F3. Searching from aligned review returns to the editor.
+8. Use the View menu for editor word wrap, visible spaces, tabs and line endings, and dark mode. Zoom the text and line numbers with the footer buttons or keyboard shortcuts. The aligned review wraps its rows and shares the zoom, whitespace and palette settings. View settings apply for the current window session, and Windows high contrast takes precedence.
+9. Save either buffer to its associated path or choose Save As from the File menu. Save, discard and cancel prompts protect unsaved edits when opening another file or closing the window. The File menu can also copy a plain-text change summary, export that summary as text, or export a standalone side-by-side HTML comparison with filters, original line numbers and line-ending labels.
 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+Enter | Compare now |
+| Ctrl+O / Ctrl+Shift+O | Open in active pane / open a pair |
+| Ctrl+S / Ctrl+Shift+S | Save / Save As in active pane |
+| Ctrl+F / Esc | Open / close find |
+| F3 / Shift+F3 | Next / previous search match |
 | F7 / Shift+F7 | Next / previous change |
 | F6 / Shift+F6 | Cycle focus between the toolbar and the editors or aligned review |
+| Ctrl++ / Ctrl+- / Ctrl+0 | Zoom in / out / reset text zoom |
+| Ctrl+mouse wheel | Zoom text under the pointer |
 | Ctrl+V / Ctrl+C / Ctrl+X | Paste / copy / cut in the editor |
 | Ctrl+Z / Ctrl+Y | Undo / redo in the editor |
 
-The editor gutter follows AvalonEdit's CR, LF and CRLF line numbering. Aligned review uses the engine's physical lines, including NEL, line separator and paragraph separator. It also shows differing line-ending styles in replaced rows.
+Both editors and aligned review use physical line numbering for CR, LF, CRLF, NEL (U+0085), line separator (U+2028) and paragraph separator (U+2029). The editable gutters number the trailing empty insertion line and omit duplicate numbers on wrapped continuations. Original text and offsets are preserved. Aligned review also shows differing line-ending styles in replaced rows.
+
+Text files support strict UTF-8 with or without BOM and BOM-marked UTF-16 or UTF-32 in either byte order. Save preserves the encoding and original line endings, and writes to a temporary file before replacing the destination. A leading U+FEFF character in UTF-8 text is preserved by writing a BOM ahead of it. New buffers use UTF-8 by default. Invalid Unicode and null characters in text files produce an error.
 
 ## Test locally on any supported .NET 10 platform
 
