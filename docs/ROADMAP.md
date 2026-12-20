@@ -36,12 +36,13 @@ The first usable version should answer three questions quickly. What changed? Wh
 - [x] Find in either pane, editor word wrap, text zoom and visible whitespace.
 - [x] Unicode physical line numbering in the editable gutter, with wrapping, change markers and linked scrolling.
 - [x] Light, dark and Windows high-contrast palettes, keyboard find and zoom shortcuts, accessible control names and live status announcements.
-- [ ] Changes-only view with expandable context.
-- [ ] Complete interactive screen reader, keyboard-only and high-DPI release checks.
-- [ ] Measure time and memory on representative large files and package a Windows build for local installation. Large comparisons are cancellable and review rows are virtualized.
+- [x] Changes-only view with expandable context and persisted view preferences.
+- [x] Live Windows UI Automation checks, keyboard navigation and simulated high-DPI rendering.
+- [x] Measure time and memory on representative large files and build self-contained Windows ZIP and installer packages locally.
+- [ ] Complete manual Narrator, physical-monitor DPI and clean-machine release validation and code signing.
 
 **Tests** — Track large-file regressions locally. Verify installation, launch and uninstall on a clean Windows environment.
 
 ## 5. Evaluate macOS and Linux
 
-Prototype a separate desktop UI against the existing view models. Validate text rendering, synchronized scrolling, keyboard shortcuts, clipboard and file dialogs on both platforms before choosing a toolkit. Keep WPF as the Windows host.
+The [frontend guide](FRONTENDS.md) describes how to run the portable projects and add a separate desktop UI against the existing view models. Validate text rendering, synchronized scrolling, keyboard shortcuts, clipboard and file dialogs on both platforms before choosing a toolkit. Keep WPF as the Windows host.

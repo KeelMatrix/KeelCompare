@@ -14,6 +14,8 @@ KeelMatrix’s Windows-first desktop app for comparing any two texts locally. No
 
 **Current status.** The Windows preview includes editable panes, live and manual comparison, filters, linked scrolling, an aligned review, inline highlights, undoable change transfers, file workflows, report export, find and text display controls. Light, dark and Windows high-contrast palettes are supported. Everything is processed locally. See the [development plan](docs/ROADMAP.md) for upcoming features.
 
+The aligned review supports changes-only filtering with expandable context. View preferences persist across launches. See [Windows release packaging](docs/RELEASE.md) and the [cross-platform frontend guide](docs/FRONTENDS.md).
+
 ## Architecture
 
 Dependencies point inward. `Windows → Application → Core`.
@@ -49,7 +51,7 @@ dotnet run --project src/KeelCompare.Windows -c Release
 5. Link scrolling keeps the editors near corresponding lines when the comparison is current. Turn it off to scroll independently. Aligned review becomes available when a comparison completes and displays matching lines in shared rows, with gaps for additions and removals. Select a changed row or navigate with the same Previous and Next controls, then return to the editors to type.
 6. Use Copy to left or Copy to right to take the selected block from the opposite pane. When the source has no corresponding lines, the action is labeled Remove left block or Remove right block. Each transfer refreshes the comparison immediately and can be undone in the destination pane. With Ignore blank lines enabled, the transfer retains destination blank lines and copies the source's visible lines.
 7. Use Ctrl+F to find literal text in either pane. Switch the search pane, toggle Match case, and move between occurrences using Enter, Shift+Enter, F3 or Shift+F3. Searching from aligned review returns to the editor.
-8. Use the View menu for editor word wrap, visible spaces, tabs and line endings, and dark mode. Zoom the text and line numbers with the footer buttons or keyboard shortcuts. The aligned review wraps its rows and shares the zoom, whitespace and palette settings. View settings apply for the current window session, and Windows high contrast takes precedence.
+8. Use the View menu for editor word wrap, visible spaces, tabs and line endings, and dark mode. Zoom the text and line numbers with the footer buttons or keyboard shortcuts. The aligned review shares zoom, whitespace and palette settings. Choose Changes only in aligned review to see differences with three surrounding context rows. Activate a hidden-context row to expand it, or use Collapse context to restore the compact view.
 9. Save either buffer to its associated path or choose Save As from the File menu. Save, discard and cancel prompts protect unsaved edits when opening another file or closing the window. The File menu can also copy a plain-text change summary, export that summary as text, or export a standalone side-by-side HTML comparison with filters, original line numbers and line-ending labels.
 
 | Shortcut | Action |
@@ -67,6 +69,8 @@ dotnet run --project src/KeelCompare.Windows -c Release
 | Ctrl+Z / Ctrl+Y | Undo / redo in the editor |
 
 Both editors and aligned review use physical line numbering for CR, LF, CRLF, NEL (U+0085), line separator (U+2028) and paragraph separator (U+2029). The editable gutters number the trailing empty insertion line and omit duplicate numbers on wrapped continuations. Original text and offsets are preserved. Aligned review also shows differing line-ending styles in replaced rows.
+
+View preferences save when the window closes in `%LOCALAPPDATA%\KeelMatrix\KeelCompare\view-preferences.json`. These include theme, wrap, whitespace, zoom, linked scrolling, highlight detail and changes-only mode. Windows high contrast takes precedence over the saved dark-mode choice. For isolated testing, the `KEELCOMPARE_PREFERENCES_PATH` environment variable can select a different preferences file.
 
 Text files support strict UTF-8 with or without BOM and BOM-marked UTF-16 or UTF-32 in either byte order. Save preserves the encoding and original line endings, and writes to a temporary file before replacing the destination. A leading U+FEFF character in UTF-8 text is preserved by writing a BOM ahead of it. New buffers use UTF-8 by default. Invalid Unicode and null characters in text files produce an error.
 
