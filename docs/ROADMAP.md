@@ -10,15 +10,18 @@ The first usable version should answer three questions quickly. What changed? Wh
 
 **Tests** — Use small input pairs with expected ranges. Cover empty inputs, repeated lines, mixed line endings, emoji, combining marks, filter combinations and cancellation. In exact mode, applying all changes must reconstruct the right input.
 
-## 2. Ship the first usable Windows preview
+## 2. Windows preview
 
-- Provide two editable panes with paste, clear, undo, redo and swap. Compare automatically after a short typing pause. Allow manual comparison for long inputs.
-- Expose all four filters, a one-click reset to exact comparison and the comparison status. Show word highlights by default and let users switch to character detail.
-- Align matching lines, display original line numbers and synchronize scrolling with an unlock toggle. Show additions, removals and replacements with symbols and color.
-- Show change counts and the current position, such as “3 of 12”. Jump with Previous, Next, Shift+F7 and F7.
-- Copy one changed block in either direction. Keep each transfer undoable as one edit. Enable keyboard access and provide screen reader labels from the first preview.
+- [x] Two editable panes with paste, clear, undo, redo and swap. Debounced live comparison, manual comparison and cancellation.
+- [x] All four filters, a one-click reset to exact comparison and the comparison status.
+- [x] Gutter line numbers, additions, removals and replacements with symbols and color.
+- [x] Block counts, current position, Previous and Next with Shift+F7 and F7. Word highlights on the selected block.
+- [x] Keyboard focus cycling and accessible labels for the workspace controls.
+- [ ] Align matching lines across the panes, handle Unicode line separators in the gutter and synchronize scrolling with an unlock toggle.
+- [ ] Word highlights for visible changes and a switch for character detail.
+- [ ] Copy one changed block in either direction. Keep each transfer undoable as one edit.
 
-**Tests** — Exercise rapid edits, stale results, swap, first and last change navigation, transfers and undo in portable tests. Add Windows-only smoke tests for startup, paste, focus and keyboard navigation.
+**Tests** — Portable tests cover rapid edits, cancellation, stale results, filters, swap and change navigation. Windows smoke tests exercise the rendered window, clipboard commands, undo history, controls and scrolling to a change. Add transfer tests and complete the keyboard focus and accessibility checks as the preview evolves.
 
 ## 3. Support files and sharing
 
