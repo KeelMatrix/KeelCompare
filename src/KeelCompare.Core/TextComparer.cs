@@ -11,9 +11,9 @@ public enum ComparisonStatus
 
 public sealed class ComparisonResult
 {
-    internal string Left { get; }
-    internal string Right { get; }
-    internal ComparisonOptions Options { get; }
+    public string Left { get; }
+    public string Right { get; }
+    public ComparisonOptions Options { get; }
     public ComparisonStatus Status { get; }
     public ImmutableArray<LineChange> Changes { get; }
 
