@@ -60,6 +60,12 @@ public partial class MainWindow
     private void OnFileStateChanged(object? sender, EventArgs e)
     {
         bool busy = _files.IsBusy;
+        if (busy && _replacing)
+        {
+            CancelFindWork();
+            UpdateFindButtons();
+            SetFindStatus("Replacement cancelled");
+        }
         if (busy)
             _fileOperationFocus = Keyboard.FocusedElement as UIElement;
         WorkspaceRoot.IsEnabled = !busy;

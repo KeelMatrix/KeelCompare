@@ -369,6 +369,7 @@ public class PreviewTests
             var result = workspace.Result;
             Assert.True(window.HandleShortcut(Key.F, ModifierKeys.Control));
             window.FindTextBox.Text = "one";
+            await window.PendingFindSearch;
             Assert.Equal(2, window.LeftEditor.SelectionStart);
             Assert.Equal("One", window.LeftEditor.SelectedText);
             Assert.True(window.HandleShortcut(Key.F3, ModifierKeys.None));
@@ -383,10 +384,13 @@ public class PreviewTests
 
             window.FindCaseCheck.IsChecked = true;
             window.FindCaseCheck.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await window.PendingFindSearch;
             Assert.Equal(6, window.LeftEditor.SelectionStart);
             window.FindSideCombo.SelectedIndex = 1;
+            await window.PendingFindSearch;
             Assert.Equal(4, window.RightEditor.SelectionStart);
             window.FindTextBox.Text = "missing";
+            await window.PendingFindSearch;
             Assert.Equal("No matches", window.FindStatus.Text);
             Assert.Equal(0, window.RightEditor.SelectionLength);
             Assert.True(window.HandleShortcut(Key.Escape, ModifierKeys.None));
@@ -396,6 +400,7 @@ public class PreviewTests
             window.SetAlignedView(true);
             window.FindTextBox.Text = "one";
             Assert.True(window.HandleShortcut(Key.F, ModifierKeys.Control));
+            await window.PendingFindSearch;
             await LayoutAsync(window, 864, 480);
             Assert.Equal(Visibility.Visible, window.EditorSurface.Visibility);
             Assert.Equal(Visibility.Visible, window.FindBar.Visibility);
@@ -540,6 +545,169 @@ public class PreviewTests
         Assert.Equal(Enumerable.Range(1, starts.Length), numbers.Select(line => line.Number));
         Assert.All(numbers.Zip(numbers.Skip(1)), pair => Assert.True(pair.First.Top < pair.Second.Top));
     }
+
+    [Fact]
+    public Task RegexFindReplaceCountsMatchesAndUndoesOneOperationAtATime() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            const string original = "😀 red:1 blue:22 green:3";
+            window.LeftEditor.Text = original;
+            window.RightEditor.Text = "unchanged";
+            await LayoutAsync(window);
+            Assert.True(window.HandleShortcut(Key.H, ModifierKeys.Control));
+            window.FindRegexCheck.IsChecked = true;
+            window.FindTextBox.Text = @"(\w+):(\d+)";
+            await window.PendingFindSearch;
+            Assert.Equal("red:1", window.LeftEditor.SelectedText);
+            Assert.Equal("1 of 3 matches", window.FindCountText.Text);
+            window.ReplacementTextBox.Text = "$2-$1";
+            await LayoutAsync(window, 880, 600);
+            AssertFits(window, window.ReplaceCurrentButton);
+            AssertFits(window, window.ReplaceAllButton);
+            AssertFits(window, window.ReplacementTextBox);
+            AssertFits(window, window.PresetCombo);
+            SavePreviewIfRequested(Render(window, 880, 600), "KEELCOMPARE_QA_REPLACE_PATH");
+            Assert.True(window.LeftEditor.ActualHeight >= 80, $"Editor height: {window.LeftEditor.ActualHeight}");
+
+            Assert.True(await window.ReplaceMatchesAsync(false));
+            Assert.Equal("😀 1-red blue:22 green:3", window.LeftEditor.Text);
+            Assert.Equal("blue:22", window.LeftEditor.SelectedText);
+            Assert.Equal("1 of 2 matches", window.FindCountText.Text);
+            window.LeftEditor.Undo();
+            await window.PendingFindSearch;
+            Assert.Equal(original, window.LeftEditor.Text);
+
+            Assert.True(await window.ReplaceMatchesAsync(true));
+            Assert.Equal("😀 1-red 22-blue 3-green", window.LeftEditor.Text);
+            Assert.Equal("Replaced 3 matches", window.FindStatus.Text);
+            Assert.Equal("0 matches", window.FindCountText.Text);
+            Assert.Equal("unchanged", window.RightEditor.Text);
+            window.LeftEditor.Undo();
+            await window.PendingFindSearch;
+            Assert.Equal(original, window.LeftEditor.Text);
+            Assert.Equal("3 matches", window.FindCountText.Text);
+
+            window.FindTextBox.Text = "[";
+            await window.PendingFindSearch;
+            Assert.Equal("Invalid regular expression", window.FindStatus.Text);
+            Assert.False(window.ReplaceAllButton.IsEnabled);
+            window.FindTextBox.Text = "$";
+            await window.PendingFindSearch;
+            Assert.Equal(original.Length, window.LeftEditor.SelectionStart);
+            Assert.True(window.HandleShortcut(Key.F3, ModifierKeys.None));
+            Assert.Equal("Match (wrapped)", window.FindStatus.Text);
+            window.ReplacementTextBox.Text = "!";
+            Assert.True(await window.ReplaceMatchesAsync(false));
+            Assert.Equal(original + "!", window.LeftEditor.Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task GranularMergeDialogAndApplyWorkInReviewAndPreserveUndo() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            window.LeftEditor.Text = "red boat\nold deck";
+            window.RightEditor.Text = "blue boat\nnew deck";
+            await workspace.PendingComparison;
+            Assert.True(workspace.SelectChange(0));
+            window.SetAlignedView(true);
+            await LayoutAsync(window, 864, 480);
+            Assert.True(window.MergePartsButton.IsEnabled);
+            AssertFits(window, window.MergePartsButton);
+            var alignment = Assert.IsType<LineAlignment>(workspace.Alignment);
+            var dialog = new MergePartsWindow(alignment, 0, PreviewPalette.Dark, null);
+            try
+            {
+                await dialog.PendingParts;
+                Assert.Equal(2, dialog.PartsList.Items.Count);
+                Assert.Equal(0, dialog.PartsList.SelectedIndex);
+                Assert.True(dialog.CopyRightButton.IsEnabled);
+                dialog.GranularityCombo.SelectedItem = MergeGranularity.Words;
+                await dialog.PendingParts;
+                Assert.Equal(2, dialog.PartsList.Items.Count);
+            }
+            finally { dialog.Close(); }
+
+            var plan = MergeParts.Create(alignment, 0, MergeGranularity.Words);
+            Assert.True(await window.ApplyMergePartAsync(plan, 0, ComparisonSide.Right));
+            Assert.Equal("red boat\nnew deck", window.RightEditor.Text);
+            Assert.Equal("red boat\nold deck", window.LeftEditor.Text);
+            Assert.Equal(Visibility.Visible, window.ReviewSurface.Visibility);
+            Assert.False(await window.ApplyMergePartAsync(plan, 1, ComparisonSide.Right));
+            window.RightEditor.Undo();
+            Assert.Equal("blue boat\nnew deck", window.RightEditor.Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task PresetsAndOptInFilePairsAreAvailableAcrossWindows() => RunStaAsync(async () =>
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"KeelCompareLocalUI-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string presetsPath = Path.Combine(folder, "presets.json");
+            string pairsPath = Path.Combine(folder, "pairs.json");
+            string left = Path.Combine(folder, "first.txt"), right = Path.Combine(folder, "second.txt");
+            await File.WriteAllTextAsync(left, "Cafe\u0301");
+            await File.WriteAllTextAsync(right, "Café");
+            var interaction = new TestFileInteraction { OpenPaths = [left, right] };
+            var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+            var window = new MainWindow(workspace, interaction, presets: new(presetsPath), recentPairs: new(pairsPath));
+            try
+            {
+                await LayoutAsync(window, 864, 480);
+                Assert.False(window.RememberPairsMenu.IsChecked);
+                Assert.True(await window.Files.OpenPairAsync());
+                Assert.False(File.Exists(pairsPath));
+                Assert.True(window.SetRememberPairs(true));
+                Assert.True(window.ClearPairsMenu.IsEnabled);
+                Assert.Equal(4, window.RecentPairsMenu.Items.Count);
+
+                window.PresetCombo.SelectedIndex = 1;
+                Assert.True(workspace.NormalizeUnicode);
+                Assert.True(workspace.IgnoreAllWhitespace);
+                await workspace.PendingComparison;
+                Assert.Equal(ComparisonStatus.EqualWithFilters, workspace.Result!.Status);
+                window.IgnoreAllWhitespaceCheck.IsChecked = false;
+                Assert.True(window.SaveCurrentPreset("Unicode text"));
+                Assert.True(window.DeletePresetButton.IsEnabled);
+                window.PresetCombo.SelectedIndex = 0;
+                Assert.False(workspace.HasFilters);
+                window.PresetCombo.SelectedIndex = 3;
+                Assert.True(workspace.NormalizeUnicode);
+                Assert.False(workspace.IgnoreAllWhitespace);
+                AssertFits(window, window.ResetFiltersButton);
+            }
+            finally { window.Close(); }
+
+            var reopened = new MainWindow(new WorkspaceViewModel(new TextComparer()), new TestFileInteraction(),
+                presets: new(presetsPath), recentPairs: new(pairsPath));
+            try
+            {
+                await LayoutAsync(reopened);
+                Assert.True(reopened.RememberPairsMenu.IsChecked);
+                Assert.Equal(4, reopened.RecentPairsMenu.Items.Count);
+                Assert.True(await reopened.ReopenRecentPairAsync(new RecentComparisonPair(left, right)));
+                Assert.Equal("Café", reopened.RightEditor.Text);
+                reopened.PresetCombo.SelectedIndex = 3;
+                Assert.True(reopened.NormalizeUnicodeCheck.IsChecked);
+                Assert.True(reopened.DeletePreset("Unicode text"));
+                Assert.True(reopened.SetRememberPairs(false));
+                Assert.False(reopened.ClearPairsMenu.IsEnabled);
+            }
+            finally { reopened.Close(); }
+        }
+        finally { Directory.Delete(folder, true); }
+    });
 
     private static int[] PhysicalStarts(string text)
     {

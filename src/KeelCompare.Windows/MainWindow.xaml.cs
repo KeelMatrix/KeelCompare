@@ -556,6 +556,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _closed = true;
+        CancelFindWork();
         SaveViewPreferences();
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         _files.Changed -= OnFileStateChanged;

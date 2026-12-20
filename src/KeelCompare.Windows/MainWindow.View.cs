@@ -5,7 +5,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using KeelCompare.Application;
-using TextSearch = KeelCompare.Application.TextSearch;
 
 namespace KeelCompare.Windows;
 
@@ -17,14 +16,8 @@ public partial class MainWindow
     private ResourceDictionary? _controlTheme;
     private bool _viewsInitialized;
     private bool _appearanceApplied;
-    private bool _updatingFind;
-    private string _lastFindStatus = string.Empty;
     private int _appearanceRevision;
-    private (ComparisonEditor Editor, int Start, int Length)? _lastFindMatch;
-
-    private ComparisonEditor FindEditor => FindSideCombo.SelectedIndex == 1 ? RightEditor : LeftEditor;
     private ComparisonEditor ActiveEditor => _activeSide == ComparisonSide.Left ? LeftEditor : RightEditor;
-    private bool IsFindOpen => FindBar.Visibility == Visibility.Visible;
 
     private void InitializeViewControls()
     {
@@ -100,7 +93,9 @@ public partial class MainWindow
         var checkBoxStyle = new Style(typeof(CheckBox), theme[typeof(CheckBox)] as Style);
         checkBoxStyle.Setters.Add(new Setter(VerticalContentAlignmentProperty, VerticalAlignment.Center));
         checkBoxStyle.Setters.Add(new Setter(VerticalAlignmentProperty, VerticalAlignment.Center));
-        checkBoxStyle.Setters.Add(new Setter(MarginProperty, new Thickness(0, 0, 17, 0)));
+        checkBoxStyle.Setters.Add(new Setter(MarginProperty, new Thickness(0, 0, 12, 0)));
+        checkBoxStyle.Setters.Add(new Setter(MinWidthProperty, 0.0));
+        checkBoxStyle.Setters.Add(new Setter(MinHeightProperty, 24.0));
         checkBoxStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(5, 1, 0, 0)));
         checkBoxStyle.Setters.Add(new Setter(ForegroundProperty, new DynamicResourceExtension("MainInk")));
         Resources[typeof(CheckBox)] = checkBoxStyle;
@@ -189,148 +184,11 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void OnFind(object sender, RoutedEventArgs e) => OpenFind(_activeSide);
-    private void OnFindLeft(object sender, RoutedEventArgs e) => OpenFind(ComparisonSide.Left);
-    private void OnFindRight(object sender, RoutedEventArgs e) => OpenFind(ComparisonSide.Right);
-    private void OnFindNext(object sender, RoutedEventArgs e) => ContinueFind(true);
-    private void OnFindPrevious(object sender, RoutedEventArgs e) => ContinueFind(false);
-    private void OnCloseFind(object sender, RoutedEventArgs e) => CloseFind(true);
-
-    private void OpenFind(ComparisonSide side, bool selectQuery = true)
-    {
-        bool wasOpen = IsFindOpen;
-        bool changedSide = FindSideCombo.SelectedIndex != (side == ComparisonSide.Left ? 0 : 1);
-        if (changedSide)
-            ClearFindSelection();
-        if (_reviewMode)
-            SetAlignedView(false);
-        _updatingFind = true;
-        try
-        {
-            FindSideCombo.SelectedIndex = side == ComparisonSide.Left ? 0 : 1;
-            _activeSide = side;
-            var editor = FindEditor;
-            if (selectQuery && !wasOpen && editor.SelectionLength is > 0 and <= 1024 &&
-                editor.SelectedText.IndexOfAny(['\r', '\n', '\u0085', '\u2028', '\u2029']) < 0)
-                FindTextBox.Text = editor.SelectedText;
-            FindBar.Visibility = Visibility.Visible;
-        }
-        finally
-        {
-            _updatingFind = false;
-        }
-
-        if (selectQuery)
-        {
-            if (!wasOpen || changedSide)
-                FindMatch(true, false);
-            FindTextBox.Focus();
-            FindTextBox.SelectAll();
-        }
-    }
-
-    private void CloseFind(bool restoreFocus)
-    {
-        if (!IsFindOpen)
-            return;
-        FindBar.Visibility = Visibility.Collapsed;
-        if (restoreFocus)
-            FindEditor.TextArea.Focus();
-    }
-
-    private void OnFindSideChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_viewsInitialized || _updatingFind || !IsFindOpen)
-            return;
-        ClearFindSelection();
-        _activeSide = FindSideCombo.SelectedIndex == 1 ? ComparisonSide.Right : ComparisonSide.Left;
-        FindMatch(true, false);
-    }
-
-    private void OnFindQueryChanged(object sender, RoutedEventArgs e)
-    {
-        if (_viewsInitialized && !_updatingFind && IsFindOpen)
-            FindMatch(true, false);
-    }
-
-    private void OnFindDocumentChanged(object? sender, EventArgs e)
-    {
-        if (_lastFindMatch is { } match && ReferenceEquals(sender, match.Editor))
-            _lastFindMatch = null;
-        if (IsFindOpen && ReferenceEquals(sender, FindEditor))
-            SetFindStatus(FindTextBox.Text.Length == 0 ? "Enter search text" : "Press F3 to find");
-    }
-
-    private void ContinueFind(bool forward)
-    {
-        if (!IsFindOpen)
-        {
-            OpenFind(_activeSide, false);
-            if (FindTextBox.Text.Length == 0)
-            {
-                SetFindStatus("Enter search text");
-                FindTextBox.Focus();
-                return;
-            }
-        }
-        FindMatch(forward, true);
-    }
-
-    private void FindMatch(bool forward, bool advance)
-    {
-        string query = FindTextBox.Text;
-        if (query.Length == 0)
-        {
-            ClearFindSelection();
-            SetFindStatus("Enter search text");
-            return;
-        }
-
-        var editor = FindEditor;
-        bool matchCase = FindCaseCheck.IsChecked == true;
-        int start = editor.SelectionStart;
-        // Follow the current caret or selection. An existing match advances
-        // by one source position, so overlapping matches work in both directions.
-        if (advance && forward && editor.SelectionLength == query.Length &&
-            string.Equals(editor.SelectedText, query, matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
-            start++;
-
-        if (TextSearch.Find(editor.Text, query, start, forward, matchCase) is not { } match)
-        {
-            ClearFindSelection();
-            SetFindStatus("No matches");
-            return;
-        }
-        _pendingReveal = null;
-        WithoutScrollLink(() => editor.SelectMatch(match.Range));
-        _lastFindMatch = (editor, match.Range.Start, match.Range.Length);
-        SetFindStatus(match.Wrapped ? "Match (wrapped)" : "Match found");
-    }
-
-    private void ClearFindSelection()
-    {
-        if (_lastFindMatch is { } match && match.Editor.SelectionStart == match.Start && match.Editor.SelectionLength == match.Length)
-            match.Editor.TextArea.ClearSelection();
-        _lastFindMatch = null;
-    }
-
-    private void SetFindStatus(string text)
-    {
-        FindStatus.Text = text;
-        AnnounceChange(FindStatus, text, ref _lastFindStatus);
-    }
-
     private bool HandleViewShortcut(Key key, ModifierKeys modifiers)
     {
-        if (key == Key.F && modifiers == ModifierKeys.Control)
-            OpenFind(_activeSide);
-        else if (key == Key.F3 && modifiers is ModifierKeys.None or ModifierKeys.Shift)
-            ContinueFind(modifiers == ModifierKeys.None);
-        else if (IsFindOpen && key == Key.Escape && modifiers == ModifierKeys.None)
-            CloseFind(true);
-        else if (IsFindOpen && FindTextBox.IsKeyboardFocusWithin && key == Key.Enter && modifiers is ModifierKeys.None or ModifierKeys.Shift)
-            ContinueFind(modifiers == ModifierKeys.None);
-        else if (key is Key.OemPlus or Key.Add && modifiers is ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift))
+        if (HandleFindShortcut(key, modifiers))
+            return true;
+        if (key is Key.OemPlus or Key.Add && modifiers is ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift))
             ChangeZoom(10);
         else if (key is Key.OemMinus or Key.Subtract && modifiers == ModifierKeys.Control)
             ChangeZoom(-10);
