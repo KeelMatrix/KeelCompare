@@ -21,11 +21,13 @@ To verify an upgrade and preference preservation, add `-UpgradeFromDirectory '<p
 
 Preview packages are unsigned. Public release preparation includes appropriate code signing and validation on clean Windows systems. The packaging workflow runs locally.
 
-The preview.2 installer was built with the non-commercial Inno Setup 6.7.4 compiler. A clean install and an upgrade from preview.1 both passed in isolated folders on the development machine. The checks verified package hashes, application version, startup, saved preferences and uninstall. Use an appropriately licensed compiler for any commercial distribution.
+The preview.3 installer was built with the non-commercial Inno Setup 6.7.4 compiler. A clean install and an upgrade from preview.2 both passed in isolated folders on the development machine. The checks verified package hashes, application version, startup, saved preferences and uninstall. The earlier preview.2 upgrade from preview.1 also passed. Use an appropriately licensed compiler for any commercial distribution.
 
 ## Accessibility and performance checks
 
 The Windows integration suite includes an off-screen live window backed by a real HWND. It checks Windows UI Automation toggle and invoke patterns, keyboard change navigation, expandable context, original line-number mapping and compact layout with a 192-DPI render. It also exercises granular merge and undo, regex replacement and stale-work cancellation, filter presets and recent pairs across launches. Existing tests cover the dark and system high-contrast palettes. Full Narrator audio, physical-display DPI transitions and a complete human keyboard-only walkthrough remain interactive release checks.
+
+Preview.3 passed 160 portable tests and 29 Windows tests locally. Portable line coverage was 99.2% for Core and 91.3% for Application.
 
 The synthetic large-file integration test opens 100,000 lines per pane with three changed blocks, renders the full aligned review, switches to changes-only and navigates/expands context. A local QA run on the preview.3 code recorded about 0.63 seconds for open/compare/layout, 0.21 seconds for the changes-only projection/layout and 253 MiB of test-process working set. These are local observations, including the test host. Portable tests also count and replace 100,000 regular expression matches.
 
