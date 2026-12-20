@@ -1,0 +1,40 @@
+using KeelCompare.Application;
+using KeelCompare.Core;
+using Xunit;
+
+namespace KeelCompare.Tests;
+
+public class ComparisonReportTests
+{
+    [Fact]
+    public void HtmlEscapesBothInputsAndLabelsAndShowsAlignmentAndFilters()
+    {
+        var comparison = new TextComparer().Compare("same\n<script>alert(1)</script>\r\n",
+            "same\nextra\n<tag>&\"value\"\n", new ComparisonOptions(IgnoreCase: true));
+        var alignment = LineAlignment.Create(comparison);
+        using var writer = new StringWriter();
+        ComparisonReport.WriteHtml(writer, alignment, "<left>", "right&");
+        string html = writer.ToString();
+        Assert.Contains("<!doctype html>", html);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", html);
+        Assert.Contains("&lt;tag&gt;&amp;&quot;value&quot;", html);
+        Assert.Contains("&lt;left&gt;", html);
+        Assert.Contains("right&amp;", html);
+        Assert.Contains("Ignore case", html);
+        Assert.Contains("CRLF", html);
+        Assert.Contains("Alignment gap", html);
+        Assert.DoesNotContain("<script>", html);
+    }
+
+    [Fact]
+    public void PlainSummaryIncludesOriginalBlockContentsAndEndingLabels()
+    {
+        var alignment = LineAlignment.Create(new TextComparer().Compare("anchor\nold\r", "anchor\nnew",
+            new ComparisonOptions()));
+        string summary = ComparisonReport.Summary(alignment, "left", "right");
+        Assert.Contains("1 replaced", summary);
+        Assert.Contains("Exact comparison", summary);
+        Assert.Contains("- old [CR]", summary);
+        Assert.Contains("+ new [EOF]", summary);
+    }
+}

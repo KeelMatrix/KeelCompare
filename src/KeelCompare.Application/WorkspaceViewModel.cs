@@ -53,6 +53,18 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     private bool _liveComparison = true;
     private bool _automaticComparison;
     private bool _disposed;
+    private FileOrigin _leftOrigin = FileOrigin.Untitled;
+    private FileOrigin _rightOrigin = FileOrigin.Untitled;
+
+    private sealed record FileOrigin(string? Path, TextFileEncoding Encoding, FileVersion? Version, string SavedText, long LoadGeneration)
+    {
+        public static FileOrigin Untitled { get; } = new(null, TextFileEncoding.Utf8, null, string.Empty, 0);
+        public static FileOrigin Opened(LoadedTextFile file, long generation) =>
+            new(file.Path, file.Encoding, file.Version, file.Text, generation);
+
+        public PaneDocumentInfo Describe(string text) => new(Path, Encoding, Version,
+            !string.Equals(text, SavedText, StringComparison.Ordinal), TextFileEncodings.LineEndings(text), LoadGeneration);
+    }
 
     public WorkspaceViewModel(ITextComparer comparer, TimeSpan? debounce = null)
     {
@@ -65,6 +77,9 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public WorkspaceState Inputs { get; private set; } = new();
+    public PaneDocumentInfo LeftDocument { get; private set; } = FileOrigin.Untitled.Describe(string.Empty);
+    public PaneDocumentInfo RightDocument { get; private set; } = FileOrigin.Untitled.Describe(string.Empty);
+    public bool HasUnsavedChanges => LeftDocument.IsDirty || RightDocument.IsDirty;
     public ComparisonActivity Activity { get; private set; }
     public ComparisonResult? Result { get; private set; }
     public LineAlignment? Alignment { get; private set; }
@@ -216,6 +231,47 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         SetInputs(Inputs with { LeftText = left, RightText = right });
     }
 
+    public PaneDocumentInfo GetDocument(ComparisonSide side) =>
+        side == ComparisonSide.Left ? LeftDocument : RightDocument;
+
+    public string GetText(ComparisonSide side) => side == ComparisonSide.Left ? Inputs.LeftText : Inputs.RightText;
+
+    /// <summary>Replaces either or both documents in a single comparison update after successful reads.</summary>
+    public void LoadFiles(LoadedTextFile? left, LoadedTextFile? right)
+    {
+        if (_disposed || (left is null && right is null))
+            return;
+
+        if (left is not null)
+            _leftOrigin = FileOrigin.Opened(left, _leftOrigin.LoadGeneration + 1);
+        if (right is not null)
+            _rightOrigin = FileOrigin.Opened(right, _rightOrigin.LoadGeneration + 1);
+        var inputs = Inputs with
+        {
+            LeftText = left?.Text ?? Inputs.LeftText,
+            RightText = right?.Text ?? Inputs.RightText
+        };
+        SetInputs(inputs, left is not null, right is not null);
+    }
+
+    /// <summary>Updates the saved baseline to the exact snapshot written to disk.</summary>
+    public void MarkSaved(ComparisonSide side, string path, TextFileEncoding encoding, FileVersion version, string savedText)
+    {
+        if (_disposed)
+            return;
+        if (side == ComparisonSide.Left)
+        {
+            _leftOrigin = new FileOrigin(path, encoding, version, savedText, _leftOrigin.LoadGeneration);
+            LeftDocument = _leftOrigin.Describe(Inputs.LeftText);
+        }
+        else
+        {
+            _rightOrigin = new FileOrigin(path, encoding, version, savedText, _rightOrigin.LoadGeneration);
+            RightDocument = _rightOrigin.Describe(Inputs.RightText);
+        }
+        Notify();
+    }
+
     public void SwapTexts() => SetTexts(Inputs.RightText, Inputs.LeftText);
     public void ClearLeft() => SetTexts(string.Empty, Inputs.RightText);
     public void ClearRight() => SetTexts(Inputs.LeftText, string.Empty);
@@ -227,11 +283,21 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         SetInputs(Inputs with { Options = options });
     }
 
-    private void SetInputs(WorkspaceState inputs)
+    private void SetInputs(WorkspaceState inputs, bool leftOriginChanged = false, bool rightOriginChanged = false)
     {
-        if (_disposed || inputs == Inputs)
+        if (_disposed)
             return;
 
+        if (leftOriginChanged || inputs.LeftText != Inputs.LeftText)
+            LeftDocument = _leftOrigin.Describe(inputs.LeftText);
+        if (rightOriginChanged || inputs.RightText != Inputs.RightText)
+            RightDocument = _rightOrigin.Describe(inputs.RightText);
+        if (inputs == Inputs)
+        {
+            if (leftOriginChanged || rightOriginChanged)
+                Notify();
+            return;
+        }
         Inputs = inputs;
         if (LiveComparison)
         {
