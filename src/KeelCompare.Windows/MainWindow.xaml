@@ -1,5 +1,300 @@
 <Window x:Class="KeelCompare.Windows.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="KeelCompare" Width="1120" Height="720"
-        WindowStartupLocation="CenterScreen" />
+        xmlns:local="clr-namespace:KeelCompare.Windows"
+        Title="KeelCompare" Width="1200" Height="760" MinWidth="880" MinHeight="520"
+        WindowStartupLocation="CenterScreen" Background="#F3F5F8"
+        FontFamily="Segoe UI" FontSize="13" Foreground="#1C2C40"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        PreviewKeyDown="OnWindowKeyDown">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <SolidColorBrush x:Key="PanelBorder" Color="#D4DDE8" />
+        <SolidColorBrush x:Key="MutedInk" Color="#52647A" />
+        <SolidColorBrush x:Key="Accent" Color="#245AB5" />
+
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#C5D0DE" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#1C2C40" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="MinHeight" Value="33" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonBorder" CornerRadius="5"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#245AB5" />
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.90" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#154B9C" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource Accent}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="CompactButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="5,0,0,0" />
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="#1C2C40" />
+            <Setter Property="Margin" Value="0,0,17,0" />
+            <Setter Property="Padding" Value="5,1,0,0" />
+        </Style>
+
+        <Style x:Key="EditorStyle" TargetType="local:ComparisonEditor">
+            <Setter Property="ShowLineNumbers" Value="True" />
+            <Setter Property="LineNumbersForeground" Value="#64758B" />
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="#1C2C40" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="3,8,6,4" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                <Button x:Name="PreviousButton" Content="Previous" Click="OnPrevious" IsEnabled="{Binding CanGoPrevious}"
+                        ToolTip="Previous change (Shift+F7)" AutomationProperties.Name="Previous change" />
+                <TextBlock Text="{Binding NavigationText}" MinWidth="94" Margin="8,0"
+                           VerticalAlignment="Center" TextAlignment="Center"
+                           AutomationProperties.Name="Change position" />
+                <Button x:Name="NextButton" Content="Next" Click="OnNext" IsEnabled="{Binding CanGoNext}"
+                        ToolTip="Next change (F7)" AutomationProperties.Name="Next change" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="CompareButton" Content="Compare now" Style="{StaticResource PrimaryButton}"
+                        Click="OnCompare" ToolTip="Compare now (Ctrl+Enter)" />
+                <Button Content="Cancel" Click="OnCancel" IsEnabled="{Binding IsBusy}" Margin="8,0,0,0"
+                        ToolTip="Cancel the pending comparison" AutomationProperties.Name="Cancel comparison" />
+                <Button x:Name="SwapButton" Content="Swap sides" Click="OnSwap" Margin="8,0,0,0"
+                        ToolTip="Exchange the contents of both panes" />
+                <CheckBox x:Name="LiveComparisonCheck" Content="Live compare" IsChecked="{Binding LiveComparison}"
+                          Margin="17,0,0,0" ToolTip="Compare automatically after a short pause in typing" />
+            </StackPanel>
+        </DockPanel>
+
+        <Border Grid.Row="1" Background="White" CornerRadius="6" BorderThickness="1"
+                BorderBrush="{StaticResource PanelBorder}" Padding="12,8" Margin="0,0,0,10">
+            <WrapPanel VerticalAlignment="Center">
+                <TextBlock Text="Ignore" FontWeight="SemiBold" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <CheckBox x:Name="IgnoreCaseCheck" Content="Case" IsChecked="{Binding IgnoreCase}" AutomationProperties.Name="Ignore case" />
+                <CheckBox Content="Trailing whitespace" IsChecked="{Binding IgnoreTrailingWhitespace}"
+                          AutomationProperties.Name="Ignore trailing whitespace" />
+                <CheckBox Content="Blank lines" IsChecked="{Binding IgnoreBlankLines}"
+                          AutomationProperties.Name="Ignore blank lines" />
+                <CheckBox Content="Line endings" IsChecked="{Binding IgnoreLineEndings}"
+                          AutomationProperties.Name="Ignore line endings" />
+                <Button x:Name="ResetFiltersButton" Content="Reset filters" Click="OnResetFilters" IsEnabled="{Binding HasFilters}"
+                        Style="{StaticResource CompactButton}" Margin="0" ToolTip="Compare exactly using all text" />
+            </WrapPanel>
+        </Border>
+
+        <DockPanel Grid.Row="2" Margin="2,0,2,9" MinHeight="28">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                        Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding Counts.Added, StringFormat='+ {0:N0} added'}"
+                           Foreground="#1F703C" FontWeight="SemiBold" Margin="0,0,18,0"
+                           ToolTip="Added blocks, each may contain multiple lines" />
+                <TextBlock Text="{Binding Counts.Removed, StringFormat='− {0:N0} removed'}"
+                           Foreground="#A72A36" FontWeight="SemiBold" Margin="0,0,18,0"
+                           ToolTip="Removed blocks, each may contain multiple lines" />
+                <TextBlock Text="{Binding Counts.Replaced, StringFormat='~ {0:N0} replaced'}"
+                           Foreground="#935D13" FontWeight="SemiBold"
+                           ToolTip="Replaced blocks, each may contain multiple lines" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Fill" Value="#7D8EA4" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="Fill" Value="#245AB5" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Result.Status}" Value="Identical">
+                                    <Setter Property="Fill" Value="#23844F" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Result.Status}" Value="EqualWithFilters">
+                                    <Setter Property="Fill" Value="#23844F" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Result.Status}" Value="Different">
+                                    <Setter Property="Fill" Value="#935D13" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Activity}" Value="Failed">
+                                    <Setter Property="Fill" Value="#A72A36" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock x:Name="ComparisonStatusText" Text="{Binding StatusText}" FontWeight="SemiBold"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+        </DockPanel>
+
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="330" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" MinWidth="330" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="White" CornerRadius="6" BorderThickness="1"
+                    BorderBrush="{StaticResource PanelBorder}" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Border Background="#FAFBFD" BorderBrush="{StaticResource PanelBorder}"
+                            BorderThickness="0,0,0,1" Padding="11,9">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="UndoLeftButton" Content="Undo" Style="{StaticResource CompactButton}"
+                                        Command="Undo" CommandTarget="{Binding TextArea, ElementName=LeftEditor}"
+                                        ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo left edit" />
+                                <Button x:Name="RedoLeftButton" Content="Redo" Style="{StaticResource CompactButton}"
+                                        Command="Redo" CommandTarget="{Binding TextArea, ElementName=LeftEditor}"
+                                        ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo left edit" />
+                                <Button Content="Paste" Style="{StaticResource CompactButton}"
+                                        Command="Paste" CommandTarget="{Binding TextArea, ElementName=LeftEditor}"
+                                        ToolTip="Paste at caret (Ctrl+V)" AutomationProperties.Name="Paste into left text" />
+                                <Button x:Name="ClearLeftButton" Content="Clear" Style="{StaticResource CompactButton}"
+                                        Click="OnClearLeft" AutomationProperties.Name="Clear left text" />
+                            </StackPanel>
+                            <TextBlock Text="Left text" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Grid Grid.Row="1">
+                        <local:ComparisonEditor x:Name="LeftEditor" Style="{StaticResource EditorStyle}"
+                                                AutomationProperties.Name="Left text editor" />
+                        <TextBlock Text="Paste or type here" Foreground="#64758B" Margin="76,11,0,0"
+                                   VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Inputs.LeftText}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent"
+                          ShowsPreview="True" AutomationProperties.Name="Resize text panes">
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Grid Background="Transparent">
+                            <Border Width="3" Height="34" CornerRadius="1" Background="#C1CCDA" />
+                        </Grid>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
+
+            <Border Grid.Column="2" Background="White" CornerRadius="6" BorderThickness="1"
+                    BorderBrush="{StaticResource PanelBorder}" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Border Background="#FAFBFD" BorderBrush="{StaticResource PanelBorder}"
+                            BorderThickness="0,0,0,1" Padding="11,9">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="UndoRightButton" Content="Undo" Style="{StaticResource CompactButton}"
+                                        Command="Undo" CommandTarget="{Binding TextArea, ElementName=RightEditor}"
+                                        ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo right edit" />
+                                <Button x:Name="RedoRightButton" Content="Redo" Style="{StaticResource CompactButton}"
+                                        Command="Redo" CommandTarget="{Binding TextArea, ElementName=RightEditor}"
+                                        ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo right edit" />
+                                <Button Content="Paste" Style="{StaticResource CompactButton}"
+                                        Command="Paste" CommandTarget="{Binding TextArea, ElementName=RightEditor}"
+                                        ToolTip="Paste at caret (Ctrl+V)" AutomationProperties.Name="Paste into right text" />
+                                <Button x:Name="ClearRightButton" Content="Clear" Style="{StaticResource CompactButton}"
+                                        Click="OnClearRight" AutomationProperties.Name="Clear right text" />
+                            </StackPanel>
+                            <TextBlock Text="Right text" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Grid Grid.Row="1">
+                        <local:ComparisonEditor x:Name="RightEditor" Style="{StaticResource EditorStyle}"
+                                                AutomationProperties.Name="Right text editor" />
+                        <TextBlock Text="Paste or type here" Foreground="#64758B" Margin="76,11,0,0"
+                                   VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Inputs.RightText}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <DockPanel Grid.Row="4" Margin="2,10,2,0" LastChildFill="True">
+            <TextBlock DockPanel.Dock="Right" Text="F6 switch focus   ·   F7 next   ·   Shift+F7 previous"
+                       ToolTip="F6 cycles toolbar and editors. Shift+F6 reverses direction."
+                       FontSize="12" Foreground="{StaticResource MutedInk}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <TextBlock Text="{Binding DetailText}" FontSize="12" Foreground="{StaticResource MutedInk}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </DockPanel>
+    </Grid>
+</Window>
