@@ -255,6 +255,14 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         return true;
     }
 
+    public void ClearSelection()
+    {
+        if (!HasSelectedChange || _disposed)
+            return;
+        SelectedChangeIndex = -1;
+        RefreshDetails();
+    }
+
     public TextEdit? PlanSelectedTransfer(ComparisonSide destination) =>
         Alignment is { } alignment && HasSelectedChange
             ? ChangeTransfer.Create(alignment, SelectedChangeIndex, destination)

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
@@ -22,7 +23,8 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
 
     private readonly TextView _view;
     private ComparisonResult? _comparison;
-    private WordComparison? _words;
+    private ImmutableDictionary<int, ImmutableArray<TextChange>> _details =
+        ImmutableDictionary<int, ImmutableArray<TextChange>>.Empty;
     private int _selectedIndex = -1;
     private bool _isLeft;
 
@@ -37,14 +39,15 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
     public FrameworkElement Margin { get; }
     public KnownLayer Layer => KnownLayer.Background;
 
-    public void Update(ComparisonResult? comparison, int selectedIndex, WordComparison? words, bool isLeft)
+    public void Update(ComparisonResult? comparison, int selectedIndex,
+        ImmutableDictionary<int, ImmutableArray<TextChange>> details, bool isLeft)
     {
-        if (_comparison == comparison && _selectedIndex == selectedIndex && _words == words && _isLeft == isLeft)
+        if (_comparison == comparison && _selectedIndex == selectedIndex && _details == details && _isLeft == isLeft)
             return;
 
         _comparison = comparison;
         _selectedIndex = selectedIndex;
-        _words = words;
+        _details = details;
         _isLeft = isLeft;
         _view.InvalidateLayer(Layer);
         Margin.InvalidateVisual();
@@ -66,12 +69,14 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
                 DrawRange(drawingContext, range, _isLeft ? RemovedFill : AddedFill,
                     index == _selectedIndex ? SelectedBorder : null, true);
             }
+
+            if (_details.TryGetValue(index, out var details))
+                DrawDetails(drawingContext, details, first, last);
         }
+    }
 
-        if (_words is not { } words)
-            return;
-
-        var changes = words.Changes;
+    private void DrawDetails(DrawingContext context, ImmutableArray<TextChange> changes, int first, int last)
+    {
         int startIndex = FirstVisibleIndex(changes.Length, index => WordRange(changes[index]), first);
         for (int index = startIndex; index < changes.Length; index++)
         {
@@ -79,8 +84,16 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
             if (range.Start > last)
                 break;
             if (range.Length > 0)
-                DrawRange(drawingContext, range, _isLeft ? RemovedWord : AddedWord, null, false);
+                DrawRange(context, range, _isLeft ? RemovedWord : AddedWord, null, false);
         }
+    }
+
+    public IEnumerable<int> VisibleChangeIndices()
+    {
+        if (_comparison is null || !TryGetViewport(out int first, out int last))
+            yield break;
+        foreach (var (index, _, _) in VisibleBlocks(first, last))
+            yield return index;
     }
 
     private bool TryGetViewport(out int first, out int last)

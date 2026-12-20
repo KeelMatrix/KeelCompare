@@ -92,6 +92,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -177,7 +178,28 @@
             </StackPanel>
         </DockPanel>
 
-        <Grid Grid.Row="3">
+        <DockPanel Grid.Row="3" Margin="2,0,2,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="CopyToLeftButton" Content="← Copy to left" Click="OnCopyToLeft"
+                        IsEnabled="{Binding HasSelectedChange}" ToolTip="Take the selected block from the right text"
+                        AutomationProperties.Name="Copy selected change from right to left" />
+                <Button x:Name="CopyToRightButton" Content="Copy to right →" Click="OnCopyToRight" Margin="8,0,0,0"
+                        IsEnabled="{Binding HasSelectedChange}" ToolTip="Take the selected block from the left text"
+                        AutomationProperties.Name="Copy selected change from left to right" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <CheckBox x:Name="AlignedViewCheck" Content="Aligned review" Click="OnViewModeChanged"
+                          ToolTip="Show matching lines in shared rows with gaps" />
+                <CheckBox x:Name="LinkScrollingCheck" Content="Link scrolling" IsChecked="True"
+                          Click="OnLinkScrollingChanged" ToolTip="Keep matching lines together while scrolling the editors" />
+                <TextBlock Text="Highlights" VerticalAlignment="Center" Margin="0,0,7,0" />
+                <ComboBox x:Name="HighlightModeCombo" ItemsSource="{Binding DetailLevels}"
+                          SelectedItem="{Binding DetailLevel}" MinWidth="95" VerticalAlignment="Center"
+                          AutomationProperties.Name="Highlight detail" ToolTip="Choose word, character or line highlights" />
+            </StackPanel>
+        </DockPanel>
+
+        <Grid x:Name="EditorSurface" Grid.Row="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="330" />
                 <ColumnDefinition Width="12" />
@@ -289,7 +311,92 @@
             </Border>
         </Grid>
 
-        <DockPanel Grid.Row="4" Margin="2,10,2,0" LastChildFill="True">
+        <Border x:Name="ReviewSurface" Grid.Row="4" Visibility="Collapsed" Background="White" CornerRadius="6"
+                BorderThickness="1" BorderBrush="{StaticResource PanelBorder}" ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Background="#FAFBFD">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,1" Padding="11,9">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Undo" Style="{StaticResource CompactButton}" Command="Undo"
+                                        CommandTarget="{Binding TextArea, ElementName=LeftEditor}" AutomationProperties.Name="Undo left edit" />
+                                <Button Content="Redo" Style="{StaticResource CompactButton}" Command="Redo"
+                                        CommandTarget="{Binding TextArea, ElementName=LeftEditor}" AutomationProperties.Name="Redo left edit" />
+                            </StackPanel>
+                            <TextBlock Text="Left text" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Column="1" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1" Padding="11,9">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Undo" Style="{StaticResource CompactButton}" Command="Undo"
+                                        CommandTarget="{Binding TextArea, ElementName=RightEditor}" AutomationProperties.Name="Undo right edit" />
+                                <Button Content="Redo" Style="{StaticResource CompactButton}" Command="Redo"
+                                        CommandTarget="{Binding TextArea, ElementName=RightEditor}" AutomationProperties.Name="Redo right edit" />
+                            </StackPanel>
+                            <TextBlock Text="Right text" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                </Grid>
+                <local:AlignedReview x:Name="ReviewList" Grid.Row="1" BorderThickness="0"
+                    Background="White" HorizontalContentAlignment="Stretch"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
+                    VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                    VirtualizingPanel.CacheLength="0.5" VirtualizingPanel.CacheLengthUnit="Page"
+                    AutomationProperties.Name="Aligned comparison rows">
+                    <local:AlignedReview.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="RowBorder" BorderBrush="Transparent" BorderThickness="1">
+                                            <ContentPresenter HorizontalAlignment="Stretch" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="RowBorder" Property="BorderBrush" Value="#245AB5" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </local:AlignedReview.ItemContainerStyle>
+                    <local:AlignedReview.ItemTemplate>
+                        <DataTemplate>
+                            <local:AlignedRowPresenter
+                                Details="{Binding Details, RelativeSource={RelativeSource AncestorType={x:Type local:AlignedReview}}}"
+                                SelectedChangeIndex="{Binding SelectedChangeIndex, RelativeSource={RelativeSource AncestorType={x:Type local:AlignedReview}}}" />
+                        </DataTemplate>
+                    </local:AlignedReview.ItemTemplate>
+                </local:AlignedReview>
+                <TextBlock Grid.Row="1" Text="{Binding StatusText}" Margin="24" VerticalAlignment="Center"
+                           HorizontalAlignment="Center" Foreground="{StaticResource MutedInk}" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Items.Count, ElementName=ReviewList}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <DockPanel Grid.Row="5" Margin="2,10,2,0" LastChildFill="True">
             <TextBlock DockPanel.Dock="Right" Text="F6 switch focus   ·   F7 next   ·   Shift+F7 previous"
                        ToolTip="F6 cycles toolbar and editors. Shift+F6 reverses direction."
                        FontSize="12" Foreground="{StaticResource MutedInk}" VerticalAlignment="Center" Margin="12,0,0,0" />

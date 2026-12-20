@@ -1,9 +1,13 @@
+using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using ICSharpCode.AvalonEdit;
+using KeelCompare.Application;
 using KeelCompare.Core;
+using TextChange = KeelCompare.Core.TextChange;
 
 namespace KeelCompare.Windows;
 
@@ -67,8 +71,57 @@ public sealed class ComparisonEditor : TextEditor
     }
 
     internal void ShowComparison(ComparisonResult? comparison, int selectedIndex,
-        WordComparison? words, bool isLeft) =>
-        _highlighter.Update(comparison, selectedIndex, words, isLeft);
+        ImmutableDictionary<int, ImmutableArray<TextChange>> details, bool isLeft) =>
+        _highlighter.Update(comparison, selectedIndex, details, isLeft);
+
+    internal IEnumerable<int> VisibleChangeIndices() => _highlighter.VisibleChangeIndices();
+
+    internal void ApplyEdit(TextEdit edit)
+    {
+        using (Document.RunUpdate())
+        {
+            Document.Replace(edit.Range.Start, edit.Range.Length, edit.Replacement);
+            TextArea.ClearSelection();
+            CaretOffset = edit.Range.Start + edit.Replacement.Length;
+        }
+    }
+
+    internal bool TryGetTopPosition(out int offset, out double withinLine)
+    {
+        offset = 0;
+        withinLine = 0;
+        var view = TextArea.TextView;
+        if (ActualHeight <= 0 || view.ActualHeight <= 0 || !view.VisualLinesValid)
+            return false;
+
+        var line = view.GetDocumentLineByVisualTop(view.VerticalOffset);
+        // Formatting an off-screen line can adjust its estimated height by
+        // a fraction of a pixel. Treat a nearly exposed next row as the top.
+        if (line.NextLine is { } next &&
+            view.GetVisualTopByDocumentLine(next.LineNumber) - view.VerticalOffset <= 0.5)
+            line = next;
+        offset = line.Offset;
+        withinLine = Math.Max(0, view.VerticalOffset - view.GetVisualTopByDocumentLine(line.LineNumber));
+        return true;
+    }
+
+    internal void ScrollToTopPosition(int offset, double withinLine = 0)
+    {
+        var view = TextArea.TextView;
+        if (ActualHeight <= 0 || view.ActualHeight <= 0)
+            return;
+
+        var line = Document.GetLineByOffset(Math.Clamp(offset, 0, Document.TextLength));
+        double top = view.GetVisualTopByDocumentLine(line.LineNumber);
+        if (line.NextLine is { } next)
+        {
+            double height = view.GetVisualTopByDocumentLine(next.LineNumber) - top;
+            withinLine = Math.Min(withinLine, Math.Max(0, height - 0.5));
+        }
+        var scroll = (IScrollInfo)view;
+        double maxOffset = Math.Max(0, scroll.ExtentHeight - scroll.ViewportHeight);
+        scroll.SetVerticalOffset(Math.Clamp(top + withinLine, 0, maxOffset));
+    }
 
     internal void Reveal(int offset)
     {
