@@ -6,7 +6,7 @@ Install the .NET 10 SDK and an appropriately licensed Inno Setup compiler. Run f
 
 ```powershell
 dotnet test KeelCompare.slnx -c Release
-.\packaging\Build-Release.ps1 -Version 0.1.0-preview.1 -IsccPath 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+.\packaging\Build-Release.ps1 -Version 0.1.0-preview.2 -IsccPath 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ```
 
 Each run writes to a new directory under `artifacts/releases`. Extract the ZIP and run `KeelCompare.exe`, or run the setup EXE to install under the user's local Programs directory. The installer creates a Start menu shortcut and a standard uninstall entry.
@@ -16,6 +16,8 @@ Use a clean Windows account or VM for installer validation. The smoke test insta
 ```powershell
 .\packaging\Test-Release.ps1 -ReleaseDirectory '<release output directory>'
 ```
+
+To verify an upgrade and preference preservation, add `-UpgradeFromDirectory '<previous release output directory>'`. The smoke test verifies package checksums, installs the earlier build and upgrades it in the same isolated folder.
 
 Preview packages are unsigned. Public release preparation includes appropriate code signing and validation on clean Windows systems. The packaging workflow runs locally.
 

@@ -72,7 +72,7 @@ Both editors and aligned review use physical line numbering for CR, LF, CRLF, NE
 
 View preferences save when the window closes in `%LOCALAPPDATA%\KeelMatrix\KeelCompare\view-preferences.json`. These include theme, wrap, whitespace, zoom, linked scrolling, highlight detail and changes-only mode. Windows high contrast takes precedence over the saved dark-mode choice. For isolated testing, the `KEELCOMPARE_PREFERENCES_PATH` environment variable can select a different preferences file.
 
-Text files support strict UTF-8 with or without BOM and BOM-marked UTF-16 or UTF-32 in either byte order. Save preserves the encoding and original line endings, and writes to a temporary file before replacing the destination. A leading U+FEFF character in UTF-8 text is preserved by writing a BOM ahead of it. New buffers use UTF-8 by default. Invalid Unicode and null characters in text files produce an error.
+Text files support strict UTF-8 with or without BOM and BOM-marked UTF-16 or UTF-32 in either byte order. Save preserves the encoding and original line endings, and writes to a temporary file before replacing the destination. It checks the current file's size, timestamp and SHA-256 fingerprint before replacement and requests renewed approval if it detects another change during an overwrite confirmation. A leading U+FEFF character in UTF-8 text is preserved by writing a BOM ahead of it. New buffers use UTF-8 by default. Invalid Unicode and null characters in text files produce an error.
 
 ## Test locally on any supported .NET 10 platform
 
