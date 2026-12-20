@@ -1,0 +1,18 @@
+# .NET and IDE output
+[Bb]in/
+[Oo]bj/
+[Tt]est[Rr]esults/
+artifacts/
+.vs/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+*.binlog
+*.coverage
+*.coveragexml
+
+# Local settings and signing keys
+.env
+*.pfx
+*.snk
