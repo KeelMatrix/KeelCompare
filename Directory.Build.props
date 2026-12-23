@@ -2,6 +2,7 @@
   <PropertyGroup>
     <Company>KeelMatrix</Company>
     <Product>KeelCompare</Product>
+    <Version>0.1.0-preview.4</Version>
     <Copyright>Copyright (c) 2026 KeelMatrix</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Nullable>enable</Nullable>

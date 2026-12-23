@@ -1,40 +1,39 @@
-# Windows release packaging
+# Packaging KeelCompare for Windows
 
-The preview targets Windows x64. The local packaging script publishes a self-contained .NET 10 build and creates a portable ZIP, a per-user Inno Setup installer and SHA-256 checksums.
+The Windows x64 preview ships as a self-contained ZIP and a per-user installer. Both include the .NET runtime, the [project license](../LICENSE), [AvalonEdit notice](../THIRD-PARTY-NOTICES.md), and runtime licenses and notices. The ZIP runs after extraction. The installer adds a Start menu shortcut and an uninstall entry.
 
-Install the .NET 10 SDK and an appropriately licensed Inno Setup compiler. Run from the repository root.
+## Build locally
+
+Use Windows x64, PowerShell 7, the .NET 10 SDK and an appropriately licensed Inno Setup 6 compiler. The examples assume the repository root as the working directory.
 
 ```powershell
 dotnet test KeelCompare.slnx -c Release
-.\packaging\Build-Release.ps1 -Version 0.1.0-preview.3 -IsccPath 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+.\packaging\Build-Release.ps1 -IsccPath 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ```
 
-Each run writes to a new directory under `artifacts/releases`. Extract the ZIP and run `KeelCompare.exe`, or run the setup EXE to install under the user's local Programs directory. The installer creates a Start menu shortcut and a standard uninstall entry.
+The script reads the version from [Directory.Build.props](../Directory.Build.props). Use `-Version` to override it for a specific build. Each run creates a fresh folder under `artifacts/releases` containing the published app, ZIP, installer and `SHA256SUMS.txt`. The script builds the ZIP first. If the compiler is missing, it stops and reports the ZIP location.
 
-Use a clean Windows account or VM for installer validation. The smoke test installs to an isolated directory, compares executable hashes, launches the installed program and uninstalls it. It refuses to replace an existing registered installation.
+## Check the installer
+
+Use a clean Windows account or VM. The smoke test checks both hashes and license files, installs into an isolated folder, verifies the installed executable and version, launches and closes the app, and checks uninstallation. It stops if it finds an existing registered installation.
 
 ```powershell
-.\packaging\Test-Release.ps1 -ReleaseDirectory '<release output directory>'
+$release = Get-ChildItem artifacts/releases -Directory | Sort-Object CreationTimeUtc -Descending | Select-Object -First 1
+.\packaging\Test-Release.ps1 -ReleaseDirectory $release.FullName
 ```
 
-To verify an upgrade and preference preservation, add `-UpgradeFromDirectory '<previous release output directory>'`. The smoke test verifies package checksums, installs the earlier build and upgrades it in the same isolated folder.
+For upgrade testing, pass the previous build's directory as `-UpgradeFromDirectory`. Keep the earlier installer and its `publish` folder together. The test installs that build first and verifies that upgrading preserves the saved zoom and changes-only settings.
 
-Preview packages are unsigned. Public release preparation includes appropriate code signing and validation on clean Windows systems. The packaging workflow runs locally.
+Preview packages are unsigned. Local installer checks use the non-commercial edition of Inno Setup 6.7.4. Review compiler licensing for the intended distribution and complete signing and clean-machine checks before a stable release.
 
-The preview.3 installer was built with the non-commercial Inno Setup 6.7.4 compiler. A clean install and an upgrade from preview.2 both passed in isolated folders on the development machine. The checks verified package hashes, application version, startup, saved preferences and uninstall. The earlier preview.2 upgrade from preview.1 also passed. Use an appropriately licensed compiler for any commercial distribution.
+## Accessibility and performance
 
-## Accessibility and performance checks
+The Windows tests use an off-screen window and Windows UI Automation for keyboard navigation, context expansion and control names. They also exercise compact layouts, both themes, high-contrast rendering and a 192 DPI render. Check Narrator output, keyboard-only use and transitions between physical displays manually.
 
-The Windows integration suite includes an off-screen live window backed by a real HWND. It checks Windows UI Automation toggle and invoke patterns, keyboard change navigation, expandable context, original line-number mapping and compact layout with a 192-DPI render. It also exercises granular merge and undo, regex replacement and stale-work cancellation, filter presets and recent pairs across launches. Existing tests cover the dark and system high-contrast palettes. Full Narrator audio, physical-display DPI transitions and a complete human keyboard-only walkthrough remain interactive release checks.
+The large-file integration test opens 100,000 lines per pane with three changed blocks and switches to changes-only review. Set `KEELCOMPARE_QA_PERF_PATH` to a writable file path to record elapsed time and the test process working set. Portable tests also exercise Unicode filtering and regex replacement on 100,000 lines.
 
-Preview.3 passed 160 portable tests and 29 Windows tests locally. Portable line coverage was 99.2% for Core and 91.3% for Application.
-
-The synthetic large-file integration test opens 100,000 lines per pane with three changed blocks, renders the full aligned review, switches to changes-only and navigates/expands context. A local QA run on the preview.3 code recorded about 0.63 seconds for open/compare/layout, 0.21 seconds for the changes-only projection/layout and 253 MiB of test-process working set. These are local observations, including the test host. Portable tests also count and replace 100,000 regular expression matches.
-
-Run the portable comparison benchmarks with:
+For warmed comparison timings and managed allocation figures, run the [benchmark suite](../bench).
 
 ```sh
 dotnet run --project bench -c Release
 ```
-
-The benchmark reports warmed median elapsed time and thread allocations. A local run measured approximately 29 ms for a 100,000-line single change with alignment, 36 ms for sparse edits and 40 ms for disjoint lines.

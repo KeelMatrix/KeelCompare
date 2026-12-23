@@ -1,12 +1,18 @@
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$')]
-    [string]$Version = '0.1.0-preview.3',
+    [string]$Version,
     [string]$IsccPath
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if (-not $Version) {
+    [xml]$props = Get-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Raw
+    $Version = $props.Project.PropertyGroup.Version
+}
+if ($Version -notmatch '^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$') {
+    throw 'Supply a valid release version or set Version in Directory.Build.props.'
+}
 $releaseRoot = Join-Path $repo ('artifacts/releases/' + $Version + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 $publish = Join-Path $releaseRoot 'publish'
 New-Item -ItemType Directory -Path $releaseRoot | Out-Null
