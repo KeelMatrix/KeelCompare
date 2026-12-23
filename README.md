@@ -1,5 +1,7 @@
 # KeelCompare
 
+[![CI](https://github.com/KeelMatrix/KeelCompare/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KeelMatrix/KeelCompare/actions/workflows/ci.yml)
+
 ![Bosun the walrus beside the KeelCompare wordmark and the tagline “Two texts. Clear differences.”](assets/branding/readme-banner.png)
 
 **Compare two texts side by side on Windows.** Paste two drafts or drop in a pair of files, see exactly which words changed, and copy just the edits you want to keep. KeelCompare works offline, with no account or Git repository required.

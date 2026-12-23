@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows desktop
+            os: windows-latest
+            target: KeelCompare.slnx
+          - name: Linux portable
+            os: ubuntu-latest
+            target: tests/KeelCompare.Tests
+          - name: macOS portable
+            os: macos-latest
+            target: tests/KeelCompare.Tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore ${{ matrix.target }}
+      - name: Build Release
+        run: dotnet build ${{ matrix.target }} -c Release --no-restore
+      - name: Run tests with coverage
+        run: >-
+          dotnet test ${{ matrix.target }} -c Release --no-build
+          --logger trx --collect "XPlat Code Coverage"
+          --results-directory artifacts/TestResults
+          --blame-hang-timeout 3m
+      - name: Verify test and coverage reports
+        shell: pwsh
+        run: |
+          $reports = @(Get-ChildItem artifacts/TestResults -Recurse -Filter '*.trx')
+          $coverage = @(Get-ChildItem artifacts/TestResults -Recurse -Filter 'coverage.cobertura.xml')
+          $expected = if ($IsWindows) { 2 } else { 1 }
+          if ($reports.Count -lt $expected -or $coverage.Count -lt $expected) {
+            throw 'Missing test results or coverage'
+          }
+          foreach ($report in $reports) {
+            [xml]$trx = Get-Content $report.FullName -Raw
+            $count = [int]$trx.TestRun.ResultSummary.Counters.passed
+            if ($count -lt 1) { throw "No passing tests in $report" }
+            "Passed $count tests in $($report.Name)" >> $env:GITHUB_STEP_SUMMARY
+          }
+      - name: Retain test results and coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ runner.os }}
+          path: |
+            artifacts/TestResults/**/*.trx
+            artifacts/TestResults/**/coverage.cobertura.xml
+          retention-days: 14
+      - name: Verify self-contained Windows deployment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish src/KeelCompare.Windows -c Release -r win-x64 --self-contained true -o artifacts/publish
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($name in 'KeelCompare.exe', 'KeelCompare.dll', 'coreclr.dll', 'PresentationFramework.dll', 'LICENSE', 'THIRD-PARTY-NOTICES.md') {
+            if (!(Test-Path "artifacts/publish/$name" -PathType Leaf)) { throw "Missing $name" }
+          }

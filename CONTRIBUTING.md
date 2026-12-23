@@ -23,6 +23,8 @@ To isolate view preferences, presets and history during a Windows development se
 
 ## Run tests
 
+[CI](https://github.com/KeelMatrix/KeelCompare/actions/workflows/ci.yml) runs on pull requests and pushes to `main`. Windows builds the full solution, runs both test suites and checks the self-contained x64 publish output. Linux and macOS build and test the portable projects. Download TRX results and Cobertura coverage from the run summary for 14 days.
+
 On Windows, macOS or Linux, run the portable tests with local coverage.
 
 ```sh
