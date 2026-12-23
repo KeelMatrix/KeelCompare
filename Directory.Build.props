@@ -2,6 +2,8 @@
   <PropertyGroup>
     <Company>KeelMatrix</Company>
     <Product>KeelCompare</Product>
+    <Copyright>Copyright (c) 2026 KeelMatrix</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

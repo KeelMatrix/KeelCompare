@@ -8,10 +8,22 @@
     <ApplicationIcon>../../assets/branding/keelcompare.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../LICENSE;../../THIRD-PARTY-NOTICES.md" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="../../assets/branding/bosun.png" Link="Assets/bosun.png" />
     <Resource Include="../../assets/branding/keelcompare.ico" Link="Assets/keelcompare.ico" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <ProjectReference Include="../KeelCompare.Application/KeelCompare.Application.csproj" />
     <InternalsVisibleTo Include="KeelCompare.Windows.Tests" />
   </ItemGroup>
+  <Target Name="CopyRuntimeNotices" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <RuntimeNotice Include="%(ResolvedRuntimePack.PackageDirectory)/LICENSE*;%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES*"
+                     Condition="'%(ResolvedRuntimePack.PackageDirectory)' != '' and
+                                ('%(ResolvedRuntimePack.Identity)' == 'Microsoft.NETCore.App.Runtime.$(RuntimeIdentifier)' or
+                                 '%(ResolvedRuntimePack.Identity)' == 'Microsoft.WindowsDesktop.App.Runtime.$(RuntimeIdentifier)')">
+        <Pack>%(ResolvedRuntimePack.Identity)</Pack>
+      </RuntimeNotice>
+    </ItemGroup>
+    <Copy SourceFiles="@(RuntimeNotice)" DestinationFolder="$(PublishDir)/licenses/%(RuntimeNotice.Pack)" />
+  </Target>
 </Project>

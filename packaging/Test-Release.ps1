@@ -15,6 +15,21 @@ foreach ($artifact in @($setup.FullName, $archive)) {
     $entry = "$actualHash  $([IO.Path]::GetFileName($artifact))"
     if ($entry -notin $manifest) { throw "Invalid release checksum: $artifact" }
 }
+$noticePaths = @(
+    'LICENSE',
+    'THIRD-PARTY-NOTICES.md',
+    'licenses/Microsoft.NETCore.App.Runtime.win-x64/LICENSE.TXT',
+    'licenses/Microsoft.NETCore.App.Runtime.win-x64/THIRD-PARTY-NOTICES.TXT',
+    'licenses/Microsoft.WindowsDesktop.App.Runtime.win-x64/LICENSE'
+)
+$zip = [IO.Compression.ZipFile]::OpenRead($archive)
+try {
+    $entries = $zip.Entries | Where-Object Length -gt 0 | ForEach-Object { $_.FullName.Replace('\', '/') }
+    foreach ($notice in $noticePaths) {
+        if ($notice -notin $entries) { throw "Missing ZIP notice: $notice" }
+    }
+}
+finally { $zip.Dispose() }
 $previousSetup = $null
 if ($UpgradeFromDirectory) {
     $previous = (Resolve-Path -LiteralPath $UpgradeFromDirectory).Path
@@ -53,6 +68,10 @@ try {
         [IO.File]::WriteAllText($env:KEELCOMPARE_PREFERENCES_PATH, '{"ZoomPercent":130,"ChangesOnly":true}', [Text.UTF8Encoding]::new($false))
     }
     Install-Setup $setup 'install.log'
+    foreach ($notice in $noticePaths) {
+        $installedNotice = Get-Item -LiteralPath (Join-Path $installPath $notice)
+        if ($installedNotice.Length -eq 0) { throw "Empty installed notice: $notice" }
+    }
     $exe = Join-Path $installPath 'KeelCompare.exe'
     if (-not (Test-Path -LiteralPath $exe) -or -not (Test-Path "HKCU:\$registryKey")) {
         throw 'Installation files or per-user uninstall registration missing.'
