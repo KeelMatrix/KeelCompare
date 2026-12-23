@@ -370,13 +370,28 @@ public class WorkspaceViewModelTests
         await workspace.PendingComparison;
         workspace.RequestVisibleDetails(workspace.Result!, [0]);
         await workspace.PendingDetails;
-        Assert.Contains(workspace.InlineDetails[0], c => left.Substring(c.Left.Start, c.Left.Length) == "colour");
+        Assert.Contains(workspace.InlineDetails[0], c => left.Substring(c.Left.Start, c.Left.Length) == "👩🏽‍💻 colour");
 
         workspace.DetailLevel = InlineDetailLevel.Characters;
         await workspace.PendingDetails;
         Assert.Contains(workspace.InlineDetails[0], c => left.Substring(c.Left.Start, c.Left.Length) == "👩🏽‍💻");
         Assert.Contains(workspace.InlineDetails[0], c => left.Substring(c.Left.Start, c.Left.Length) == "u" &&
             c.Right.Length == 0);
+    }
+
+    [Fact]
+    public async Task WordHighlightsBridgeSpacesButPreserveMatchingWords()
+    {
+        using var workspace = CreateWorkspace();
+        const string left = "old red ship at dark blue pier";
+        const string right = "new white boat at bright green dock";
+        workspace.SetTexts(left, right);
+        await workspace.PendingComparison;
+        workspace.RequestVisibleDetails(workspace.Result!, [0]);
+        await workspace.PendingDetails;
+        var spans = workspace.InlineDetails[0];
+        Assert.Equal(["old red ship", "dark blue pier"], spans.Select(c => left.Substring(c.Left.Start, c.Left.Length)));
+        Assert.Equal(["new white boat", "bright green dock"], spans.Select(c => right.Substring(c.Right.Start, c.Right.Length)));
     }
 
     [Fact]

@@ -554,12 +554,41 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    // Join word highlights visually. Keep the original token boundaries for
+    // character comparison and partial merges.
+    private static ImmutableArray<TextChange> WordHighlights(ComparisonResult result,
+        ImmutableArray<TextChange> words, CancellationToken token)
+    {
+        if (words.Length < 2 || result.Options.IgnoreAllWhitespace)
+            return words;
+        var runs = ImmutableArray.CreateBuilder<TextChange>();
+        foreach (var word in words)
+        {
+            token.ThrowIfCancellationRequested();
+            if (runs.Count > 0 && CanJoin(result.Left, runs[^1].Left, word.Left) &&
+                CanJoin(result.Right, runs[^1].Right, word.Right))
+            {
+                var last = runs[^1];
+                runs[^1] = new TextChange(new(last.Left.Start, word.Left.End - last.Left.Start),
+                    new(last.Right.Start, word.Right.End - last.Right.Start));
+            }
+            else
+                runs.Add(word);
+        }
+        return runs.DrainToImmutable();
+
+        static bool CanJoin(string text, TextRange a, TextRange b) =>
+            a.Length > 0 && b.Length > 0 && a.End < b.Start &&
+            !text.AsSpan(a.End, b.Start - a.End).ContainsAnyExcept(' ', '\t') &&
+            !char.IsWhiteSpace(text[a.End - 1]) && !char.IsWhiteSpace(text[b.Start]);
+    }
+
     private static ImmutableArray<TextChange> CompareInline(ComparisonResult result, int index,
         InlineDetailLevel level, CancellationToken token)
     {
         var words = result.CompareWords(index, token);
         if (level == InlineDetailLevel.Words)
-            return words.Changes;
+            return WordHighlights(result, words.Changes, token);
 
         var characters = ImmutableArray.CreateBuilder<TextChange>();
         for (int i = 0; i < words.Changes.Length; i++)
