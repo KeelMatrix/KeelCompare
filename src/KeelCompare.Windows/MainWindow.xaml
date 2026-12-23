@@ -30,8 +30,12 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              RecognizesAccessKey="True" />
+                            <Grid>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  RecognizesAccessKey="True" />
+                                <Border x:Name="FocusRing" Margin="-5,-3" BorderThickness="1" CornerRadius="3"
+                                        BorderBrush="{TemplateBinding Foreground}" Visibility="Hidden" IsHitTestVisible="False" />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -41,8 +45,7 @@
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.75" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource MainInk}" />
-                                <Setter TargetName="ButtonBorder" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45" />
@@ -97,6 +100,15 @@
                        RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Bosun, the KeelCompare walrus" />
                 <TextBlock Text="KeelCompare" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"
                            Foreground="{DynamicResource MainInk}" />
+            </StackPanel>
+            <StackPanel x:Name="ComparisonToolbar" DockPanel.Dock="Right" Orientation="Horizontal"
+                        IsEnabled="{Binding IsEnabled, ElementName=WorkspaceRoot}">
+                <CheckBox x:Name="LiveComparisonCheck" Content="Live compare" IsChecked="{Binding LiveComparison}"
+                          ToolTip="Compare automatically after a short pause in typing" />
+                <Button x:Name="SwapButton" Content="Swap text" Click="OnSwap" IsEnabled="{Binding CanSwap}"
+                        ToolTip="Exchange the text while keeping each file in its original pane" />
+                <Button x:Name="CompareButton" Content="Compare now" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+                        Click="OnCompare" ToolTip="Compare now (Ctrl+Enter)" />
             </StackPanel>
             <Menu x:Name="TopMenu" VerticalAlignment="Center" HorizontalAlignment="Left">
                 <MenuItem Header="_File">
@@ -161,13 +173,51 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <DockPanel Grid.Row="0" Margin="0,0,0,8">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="6" BorderThickness="1"
+                BorderBrush="{DynamicResource PanelBorder}" Padding="12,6" Margin="0,0,0,7">
+            <StackPanel>
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="Ignore" FontWeight="SemiBold" Margin="0,0,16,0" VerticalAlignment="Center" />
+                    <CheckBox x:Name="IgnoreCaseCheck" Content="Case" IsChecked="{Binding IgnoreCase}" AutomationProperties.Name="Ignore case" />
+                    <CheckBox Content="Trailing whitespace" IsChecked="{Binding IgnoreTrailingWhitespace}"
+                              AutomationProperties.Name="Ignore trailing whitespace" />
+                    <CheckBox Content="Blank lines" IsChecked="{Binding IgnoreBlankLines}"
+                              AutomationProperties.Name="Ignore blank lines" />
+                    <CheckBox Content="Line endings" ToolTip="Treat CRLF, LF and other line breaks as equivalent. A missing final break still counts."
+                              IsChecked="{Binding IgnoreLineEndings}"
+                              AutomationProperties.Name="Ignore line endings" />
+                    <CheckBox x:Name="IgnoreAllWhitespaceCheck" Content="All whitespace" IsChecked="{Binding IgnoreAllWhitespace}"
+                              AutomationProperties.Name="Ignore all whitespace" ToolTip="Ignore spaces, tabs and Unicode whitespace within physical lines. Line breaks remain significant." />
+                    <Border Width="1" Height="18" Margin="0,0,12,0" Background="{DynamicResource PanelBorder}" />
+                    <CheckBox x:Name="NormalizeUnicodeCheck" Content="Normalize Unicode" IsChecked="{Binding NormalizeUnicode}"
+                              AutomationProperties.Name="Normalize Unicode" ToolTip="Treat canonically equivalent Unicode text as equal using NFC." />
+                </WrapPanel>
+                <WrapPanel Margin="0,5,0,0">
+                    <TextBlock Text="Preset" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <ComboBox x:Name="PresetCombo" SelectionChanged="OnPresetChanged" DisplayMemberPath="Name" Width="220"
+                              VerticalAlignment="Center" AutomationProperties.Name="Comparison preset">
+                        <ComboBox.ItemContainerStyle>
+                            <Style TargetType="ComboBoxItem">
+                                <Setter Property="IsEnabled" Value="{Binding CanApply}" />
+                            </Style>
+                        </ComboBox.ItemContainerStyle>
+                    </ComboBox>
+                    <Button x:Name="SavePresetButton" Content="Save preset…" Click="OnSavePreset" Style="{StaticResource CompactButton}"
+                            Margin="8,0,0,0" ToolTip="Save the current filters as a named preset" />
+                    <Button x:Name="DeletePresetButton" Content="Delete preset" Click="OnDeletePreset" Style="{StaticResource CompactButton}"
+                            Margin="8,0,0,0" IsEnabled="False" ToolTip="Delete the selected saved preset" />
+                    <Button x:Name="ResetFiltersButton" Content="Reset filters" Click="OnResetFilters" IsEnabled="{Binding HasFilters}"
+                            Style="{StaticResource CompactButton}" Margin="8,0,0,0" ToolTip="Compare exactly using all text" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <DockPanel Grid.Row="1" Margin="2,0,2,7" MinHeight="33">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="22,0,0,0">
                 <Button x:Name="PreviousButton" Content="Previous" Click="OnPrevious" IsEnabled="{Binding CanGoPrevious}"
                         ToolTip="Previous change (Shift+F7)" AutomationProperties.Name="Previous change" />
                 <TextBlock x:Name="NavigationStatusText" Text="{Binding NavigationText}" MinWidth="94" Margin="8,0"
@@ -176,56 +226,9 @@
                 <Button x:Name="NextButton" Content="Next" Click="OnNext" IsEnabled="{Binding CanGoNext}"
                         ToolTip="Next change (F7)" AutomationProperties.Name="Next change" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal">
-                <Button x:Name="CompareButton" Content="Compare now" Style="{StaticResource PrimaryButton}"
-                        Click="OnCompare" ToolTip="Compare now (Ctrl+Enter)" />
-                <Button Content="Cancel" Click="OnCancel" IsEnabled="{Binding IsBusy}" Margin="8,0,0,0"
-                        ToolTip="Cancel the pending comparison" AutomationProperties.Name="Cancel comparison" />
-                <Button x:Name="SwapButton" Content="Swap text" Click="OnSwap" IsEnabled="{Binding CanSwap}" Margin="8,0,0,0"
-                        ToolTip="Exchange pane contents while keeping their file associations" />
-                <CheckBox x:Name="LiveComparisonCheck" Content="Live compare" IsChecked="{Binding LiveComparison}"
-                          Margin="17,0,0,0" ToolTip="Compare automatically after a short pause in typing" />
-            </StackPanel>
-        </DockPanel>
-
-        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="6" BorderThickness="1"
-                BorderBrush="{DynamicResource PanelBorder}" Padding="12,6" Margin="0,0,0,7">
-            <StackPanel>
-            <WrapPanel VerticalAlignment="Center">
-                <TextBlock Text="Ignore" FontWeight="SemiBold" Margin="0,0,16,0" VerticalAlignment="Center" />
-                <CheckBox x:Name="IgnoreCaseCheck" Content="Case" IsChecked="{Binding IgnoreCase}" AutomationProperties.Name="Ignore case" />
-                <CheckBox Content="Trailing whitespace" IsChecked="{Binding IgnoreTrailingWhitespace}"
-                          AutomationProperties.Name="Ignore trailing whitespace" />
-                <CheckBox Content="Blank lines" IsChecked="{Binding IgnoreBlankLines}"
-                          AutomationProperties.Name="Ignore blank lines" />
-                <CheckBox Content="Line endings" IsChecked="{Binding IgnoreLineEndings}"
-                          AutomationProperties.Name="Ignore line endings" />
-                <CheckBox x:Name="IgnoreAllWhitespaceCheck" Content="All whitespace" IsChecked="{Binding IgnoreAllWhitespace}"
-                          AutomationProperties.Name="Ignore all whitespace" ToolTip="Ignore spaces, tabs and Unicode whitespace within physical lines. Line breaks remain significant." />
-                <CheckBox x:Name="NormalizeUnicodeCheck" Content="Normalize Unicode" IsChecked="{Binding NormalizeUnicode}"
-                          AutomationProperties.Name="Normalize Unicode" ToolTip="Treat canonically equivalent Unicode text as equal using NFC." />
-            </WrapPanel>
-            <WrapPanel Margin="0,5,0,0">
-                <TextBlock Text="Preset" VerticalAlignment="Center" Margin="0,0,10,0" />
-                <ComboBox x:Name="PresetCombo" SelectionChanged="OnPresetChanged" DisplayMemberPath="Name" Width="220"
-                          VerticalAlignment="Center" AutomationProperties.Name="Comparison preset">
-                    <ComboBox.ItemContainerStyle>
-                        <Style TargetType="ComboBoxItem">
-                            <Setter Property="IsEnabled" Value="{Binding CanApply}" />
-                        </Style>
-                    </ComboBox.ItemContainerStyle>
-                </ComboBox>
-                <Button x:Name="SavePresetButton" Content="Save preset…" Click="OnSavePreset" Style="{StaticResource CompactButton}"
-                        Margin="8,0,0,0" ToolTip="Save the current filters as a named preset" />
-                <Button x:Name="DeletePresetButton" Content="Delete preset" Click="OnDeletePreset" Style="{StaticResource CompactButton}"
-                        Margin="8,0,0,0" IsEnabled="False" ToolTip="Delete the selected saved preset" />
-                <Button x:Name="ResetFiltersButton" Content="Reset filters" Click="OnResetFilters" IsEnabled="{Binding HasFilters}"
-                        Style="{StaticResource CompactButton}" Margin="8,0,0,0" ToolTip="Compare exactly using all text" />
-            </WrapPanel>
-            </StackPanel>
-        </Border>
-
-        <DockPanel Grid.Row="2" Margin="2,0,2,6" MinHeight="24">
+            <Button x:Name="CancelComparisonButton" Content="Cancel" Click="OnCancel" DockPanel.Dock="Right"
+                    Style="{StaticResource CompactButton}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"
+                    ToolTip="Cancel the pending comparison" AutomationProperties.Name="Cancel comparison" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                         Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="{Binding Counts.Added, StringFormat='+ {0:N0} added'}"
@@ -238,7 +241,7 @@
                            Foreground="{DynamicResource ReplacedInk}" FontWeight="SemiBold"
                            ToolTip="Replaced blocks, each may contain multiple lines" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <DockPanel VerticalAlignment="Center">
                 <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center">
                     <Ellipse.Style>
                         <Style TargetType="Ellipse">
@@ -264,11 +267,11 @@
                     </Ellipse.Style>
                 </Ellipse>
                 <TextBlock x:Name="ComparisonStatusText" Text="{Binding StatusText}" FontWeight="SemiBold"
-                           AutomationProperties.LiveSetting="Polite" />
-            </StackPanel>
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusText}" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
         </DockPanel>
 
-        <DockPanel Grid.Row="3" Margin="2,0,2,7">
+        <DockPanel Grid.Row="2" Margin="2,0,2,7">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button x:Name="MergePartsButton" Content="Merge part…" Click="OnMergeParts" Margin="0,0,8,0"
                         IsEnabled="{Binding HasSelectedChange}" ToolTip="Copy a single changed line or word (Ctrl+M)"
@@ -295,62 +298,62 @@
             </StackPanel>
         </DockPanel>
 
-        <Border x:Name="FindBar" Grid.Row="4" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}"
+        <Border x:Name="FindBar" Grid.Row="3" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="6" Padding="9,5" Margin="0,0,0,6"
                 AutomationProperties.Name="Find and replace">
             <StackPanel>
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <CheckBox x:Name="FindCaseCheck" Content="Match case" Checked="OnFindQueryChanged" Unchecked="OnFindQueryChanged" />
-                    <CheckBox x:Name="FindRegexCheck" Content="Regex" Checked="OnFindQueryChanged" Unchecked="OnFindQueryChanged"
-                              AutomationProperties.Name="Regular expression"
-                              ToolTip="Use .NET regular expressions with line anchors and capture groups." />
-                    <Button x:Name="FindPreviousButton" Content="Previous" Style="{StaticResource CompactButton}" Click="OnFindPrevious"
-                            AutomationProperties.Name="Previous search match" ToolTip="Previous match (Shift+F3)" />
-                    <Button x:Name="FindNextButton" Content="Next" Style="{StaticResource CompactButton}" Click="OnFindNext"
-                            AutomationProperties.Name="Next search match" ToolTip="Next match (F3)" />
-                    <ToggleButton x:Name="FindReplaceToggle" Content="Replace" Margin="8,0,0,0" Padding="9,4"
-                                  AutomationProperties.Name="Show replacement options" ToolTip="Show replacement options (Ctrl+H)" />
-                    <Button x:Name="CloseFindButton" Content="Close" Click="OnCloseFind" Margin="8,0,0,0"
-                            Style="{StaticResource CompactButton}" ToolTip="Close find (Esc)" AutomationProperties.Name="Close find" />
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
-                    <Label Content="_Find" Target="{Binding ElementName=FindTextBox}" VerticalAlignment="Center" Padding="0,0,6,0" />
-                    <ComboBox x:Name="FindSideCombo" Width="74" AutomationProperties.Name="Search pane"
-                              SelectionChanged="OnFindSideChanged" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <ComboBoxItem Content="Left" />
-                        <ComboBoxItem Content="Right" />
-                    </ComboBox>
-                </StackPanel>
-                <TextBox x:Name="FindTextBox" VerticalAlignment="Center" MinWidth="70" Margin="0,0,2,0"
-                         AutomationProperties.Name="Text to find" ToolTip="Find text or a regular expression in the selected pane"
-                         TextChanged="OnFindQueryChanged" />
-            </DockPanel>
-            <DockPanel Margin="0,3,0,0">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                    <TextBlock x:Name="FindCountText" Margin="0,0,14,0" VerticalAlignment="Center" FontWeight="SemiBold"
-                               AutomationProperties.LiveSetting="Polite" />
-                </StackPanel>
-                <TextBlock x:Name="FindStatus" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedInk}"
-                           VerticalAlignment="Center" FontSize="12" AutomationProperties.LiveSetting="Polite" />
-            </DockPanel>
-            <DockPanel x:Name="ReplaceRow" Margin="0,5,0,0"
-                       Visibility="{Binding IsChecked, ElementName=FindReplaceToggle, Converter={StaticResource BoolToVisibility}}">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-                    <Button x:Name="ReplaceCurrentButton" Content="Replace current" Click="OnReplaceCurrent" Style="{StaticResource CompactButton}"
-                            IsEnabled="False" ToolTip="Replace the selected match, or the next match from the caret" />
-                    <Button x:Name="ReplaceAllButton" Content="Replace all" Click="OnReplaceAll" Style="{StaticResource CompactButton}"
-                            Margin="8,0,0,0" IsEnabled="False" ToolTip="Replace nonoverlapping matches in this pane in a single undoable edit" />
-                </StackPanel>
-                <Label DockPanel.Dock="Left" Content="Replace _with" Target="{Binding ElementName=ReplacementTextBox}"
-                       Padding="0,0,8,0" VerticalAlignment="Center" />
-                <TextBox x:Name="ReplacementTextBox" MinWidth="70" AutomationProperties.Name="Replacement text"
-                         ToolTip="Enter replacement text. Regular expression replacements support capture references such as $1 or ${name}." />
-            </DockPanel>
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <CheckBox x:Name="FindCaseCheck" Content="Match case" Checked="OnFindQueryChanged" Unchecked="OnFindQueryChanged" />
+                        <CheckBox x:Name="FindRegexCheck" Content="Regex" Checked="OnFindQueryChanged" Unchecked="OnFindQueryChanged"
+                                  AutomationProperties.Name="Regular expression"
+                                  ToolTip="Use .NET regular expressions with line anchors and capture groups." />
+                        <Button x:Name="FindPreviousButton" Content="Previous" Style="{StaticResource CompactButton}" Click="OnFindPrevious"
+                                AutomationProperties.Name="Previous search match" ToolTip="Previous match (Shift+F3)" />
+                        <Button x:Name="FindNextButton" Content="Next" Style="{StaticResource CompactButton}" Click="OnFindNext"
+                                AutomationProperties.Name="Next search match" ToolTip="Next match (F3)" />
+                        <ToggleButton x:Name="FindReplaceToggle" Content="Replace" Margin="8,0,0,0" Padding="9,4"
+                                      AutomationProperties.Name="Show replacement options" ToolTip="Show replacement options (Ctrl+H)" />
+                        <Button x:Name="CloseFindButton" Content="Close" Click="OnCloseFind" Margin="8,0,0,0"
+                                Style="{StaticResource CompactButton}" ToolTip="Close find (Esc)" AutomationProperties.Name="Close find" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <Label Content="_Find" Target="{Binding ElementName=FindTextBox}" VerticalAlignment="Center" Padding="0,0,6,0" />
+                        <ComboBox x:Name="FindSideCombo" Width="74" AutomationProperties.Name="Search pane"
+                                  SelectionChanged="OnFindSideChanged" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <ComboBoxItem Content="Left" />
+                            <ComboBoxItem Content="Right" />
+                        </ComboBox>
+                    </StackPanel>
+                    <TextBox x:Name="FindTextBox" VerticalAlignment="Center" MinWidth="70" Margin="0,0,2,0"
+                             AutomationProperties.Name="Text to find" ToolTip="Find text or a regular expression in the selected pane"
+                             TextChanged="OnFindQueryChanged" />
+                </DockPanel>
+                <DockPanel Margin="0,3,0,0">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                        <TextBlock x:Name="FindCountText" Margin="0,0,14,0" VerticalAlignment="Center" FontWeight="SemiBold"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                    <TextBlock x:Name="FindStatus" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedInk}"
+                               VerticalAlignment="Center" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
+                <DockPanel x:Name="ReplaceRow" Margin="0,5,0,0"
+                           Visibility="{Binding IsChecked, ElementName=FindReplaceToggle, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                        <Button x:Name="ReplaceCurrentButton" Content="Replace current" Click="OnReplaceCurrent" Style="{StaticResource CompactButton}"
+                                IsEnabled="False" ToolTip="Replace the selected match, or the next match from the caret" />
+                        <Button x:Name="ReplaceAllButton" Content="Replace all" Click="OnReplaceAll" Style="{StaticResource CompactButton}"
+                                Margin="8,0,0,0" IsEnabled="False" ToolTip="Replace nonoverlapping matches in this pane in a single undoable edit" />
+                    </StackPanel>
+                    <Label DockPanel.Dock="Left" Content="Replace _with" Target="{Binding ElementName=ReplacementTextBox}"
+                           Padding="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBox x:Name="ReplacementTextBox" MinWidth="70" AutomationProperties.Name="Replacement text"
+                             ToolTip="Enter replacement text. Regular expression replacements support capture references such as $1 or ${name}." />
+                </DockPanel>
             </StackPanel>
         </Border>
 
-        <Grid x:Name="EditorSurface" Grid.Row="5">
+        <Grid x:Name="EditorSurface" Grid.Row="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="330" />
                 <ColumnDefinition Width="12" />
@@ -404,7 +407,7 @@
                     <Grid Grid.Row="1">
                         <local:ComparisonEditor x:Name="LeftEditor" Style="{StaticResource EditorStyle}"
                                                 AutomationProperties.Name="Left text editor" />
-                        <TextBlock Text="Open, drop, paste or type text" Foreground="{DynamicResource MutedInk}"
+                        <TextBlock x:Name="LeftPrompt" Text="Paste text or drop a file here" Foreground="{DynamicResource MutedInk}"
                                    Margin="{Binding EmptyPromptMargin, ElementName=LeftEditor}"
                                    VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False">
                             <TextBlock.Style>
@@ -418,7 +421,8 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Image x:Name="EmptyStateMascot" Source="{StaticResource BosunImage}" Width="82" Height="82"
+                        <Image x:Name="EmptyStateMascot" Source="{StaticResource BosunImage}" MaxWidth="82" MaxHeight="82"
+                               Margin="0,36,0,8" Stretch="Uniform"
                                HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
                                RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Bosun">
                             <Image.Style>
@@ -495,7 +499,7 @@
                     <Grid Grid.Row="1">
                         <local:ComparisonEditor x:Name="RightEditor" Style="{StaticResource EditorStyle}"
                                                 AutomationProperties.Name="Right text editor" />
-                        <TextBlock Text="Open, drop, paste or type text" Foreground="{DynamicResource MutedInk}"
+                        <TextBlock Text="Paste text or drop a file here" Foreground="{DynamicResource MutedInk}"
                                    Margin="{Binding EmptyPromptMargin, ElementName=RightEditor}"
                                    VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False">
                             <TextBlock.Style>
@@ -514,7 +518,7 @@
             </Border>
         </Grid>
 
-        <Border x:Name="ReviewSurface" Grid.Row="5" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}" CornerRadius="6"
+        <Border x:Name="ReviewSurface" Grid.Row="4" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}" CornerRadius="6"
                 BorderThickness="1" BorderBrush="{DynamicResource PanelBorder}" ClipToBounds="True">
             <Grid>
                 <Grid.RowDefinitions>
@@ -618,7 +622,7 @@
             </Grid>
         </Border>
 
-        <DockPanel Grid.Row="6" Margin="2,7,2,0" LastChildFill="True">
+        <DockPanel Grid.Row="5" Margin="2,7,2,0" LastChildFill="True">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
                 <Button x:Name="ZoomOutButton" Content="−" Click="OnZoomOut" Style="{StaticResource CompactButton}"
                         AutomationProperties.Name="Zoom out" ToolTip="Zoom out (Ctrl+-)" />

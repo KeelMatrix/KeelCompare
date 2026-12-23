@@ -19,7 +19,7 @@
                    Foreground="{DynamicResource MutedInk}" Margin="0,3,0,16" />
         <TextBlock Text="A local text comparison app by KeelMatrix." TextAlignment="Center" TextWrapping="Wrap" />
         <TextBlock x:Name="VersionText" TextAlignment="Center" Foreground="{DynamicResource MutedInk}" Margin="0,7,0,0" />
-        <TextBlock Text="Meet Bosun, our walrus mascot." TextAlignment="Center" Foreground="{DynamicResource MutedInk}"
+        <TextBlock Text="© 2026 KeelMatrix · MIT License" TextAlignment="Center" Foreground="{DynamicResource MutedInk}"
                    Margin="0,16,0,24" />
         <Button Content="Close" IsDefault="True" IsCancel="True" HorizontalAlignment="Center" MinWidth="100"
                 Padding="12,6" />

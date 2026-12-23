@@ -207,7 +207,7 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
             ComparisonStatus.EqualWithFilters => "Equal with active filters",
             _ => ChangeCount == 1 ? "1 changed block" : $"{ChangeCount:N0} changed blocks"
         },
-        _ => "Open, drop, paste or type text to compare"
+        _ => "Drop two files here to compare them side by side"
     };
 
     public string NavigationText => SelectedChangeIndex >= 0

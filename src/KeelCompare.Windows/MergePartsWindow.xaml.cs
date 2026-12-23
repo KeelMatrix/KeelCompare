@@ -56,8 +56,12 @@ public partial class MergePartsWindow : Window
             PartsList.ItemsSource = new PartList(plan);
             if (plan.Parts.Length > 0)
                 PartsList.SelectedIndex = 0;
-            SetStatus(plan.Parts.Length == 0 ? "No changed parts for this granularity."
-                : $"{plan.Parts.Length:N0} changed parts. Select one and choose the destination.");
+            SetStatus(plan.Parts.Length switch
+            {
+                0 => "No changed parts for this granularity.",
+                1 => "1 changed part. Choose the destination.",
+                _ => $"{plan.Parts.Length:N0} changed parts. Select one and choose the destination."
+            });
             UpdateButtons();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -146,8 +150,8 @@ public partial class MergePartsWindow : Window
         private KeelCompare.Core.TextChange Ranges => Plan.Parts[Index].Ranges;
         public string LeftLocation => Location(Plan.Alignment.Left, Ranges.Left);
         public string RightLocation => Location(Plan.Alignment.Right, Ranges.Right);
-        public string LeftPreview => Preview(Plan.Alignment.Left.Text, Ranges.Left);
-        public string RightPreview => Preview(Plan.Alignment.Right.Text, Ranges.Right);
+        public string LeftPreview => Preview(Plan.Alignment.Left, Ranges.Left);
+        public string RightPreview => Preview(Plan.Alignment.Right, Ranges.Right);
         public string AccessibleName => $"Left {LeftLocation} {LeftPreview}. Right {RightLocation} {RightPreview}";
 
         private static string Location(TextLineIndex index, TextRange range)
@@ -159,16 +163,22 @@ public partial class MergePartsWindow : Window
             return range.Length == 0 ? $"Gap · {location}" : location;
         }
 
-        private static string Preview(string text, TextRange range)
+        private string Preview(TextLineIndex index, TextRange range)
         {
             if (range.Length == 0)
                 return "(no text)";
-            int length = Math.Min(range.Length, 240);
-            if (length < range.Length && char.IsHighSurrogate(text[range.Start + length - 1]))
+            var line = index.Lines[index.FindLine(range.Start)];
+            bool showEnding = Plan.Granularity == MergeGranularity.Lines || range == line.Ending;
+            int bodyLength = showEnding ? range.Length - line.Ending.Length : range.Length;
+            int length = Math.Min(bodyLength, 240);
+            if (length < bodyLength && char.IsHighSurrogate(index.Text[range.Start + length - 1]))
                 length--;
-            return text.Substring(range.Start, length).Replace("\r\n", "↵").Replace("\n", "␊").Replace("\r", "␍")
-                .Replace("\u0085", "␤").Replace("\u2028", "␤").Replace("\u2029", "¶")
-                .Replace("\t", "→").Replace(" ", "·") + (length < range.Length ? "…" : "");
+            string preview = index.Text.Substring(range.Start, length).Replace("\t", "→").Replace(" ", "·");
+            if (length < bodyLength)
+                preview += "…";
+            if (showEnding)
+                preview += (length > 0 ? " " : "") + $"[{ComparisonReport.EndingLabel(index, line)}]";
+            return preview;
         }
     }
 }

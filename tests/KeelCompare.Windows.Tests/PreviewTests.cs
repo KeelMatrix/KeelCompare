@@ -230,23 +230,29 @@ public class PreviewTests
             AssertFits(window, window.BrandMark);
             SavePreviewIfRequested(Render(window), "KEELCOMPARE_BRAND_EMPTY_PATH");
 
-            window.LeftEditor.InsertPlainText("Harbor plan\n\nMeet at 10:00 on Monday.\nBring the map.\nCheck the south dock.\nCollect spare rope.\nConfirm the weather.\nReturn before sunset.\n");
-            window.RightEditor.InsertPlainText("Harbor plan\n\nMeet at 11:00 on Friday.\nBring the map.\nCheck the south dock.\nConfirm the weather.\nNotify the crew.\nReturn before sunset.\n");
+            const string plan = "Harbor survey  /  Saturday\n\n" +
+                "Meet at 09:30 by the south pier.\nBring the tide chart and a spare radio.\n\n" +
+                "Before departure\n- Check the weather forecast.\n- Collect the spare lines.\n- Test the radio on channel 12.\n\n" +
+                "Survey route\nFollow the coast to Beacon Point.\nRecord depth every 15 minutes.\nReturn to the harbor before sunset.";
+            window.LeftEditor.InsertPlainText(plan);
+            window.RightEditor.InsertPlainText(plan.Replace("09:30", "10:00").Replace("south", "north")
+                .Replace("- Collect the spare lines.\n", "").Replace("\n\nSurvey route", "\n- Notify the harbor office.\n\nSurvey route")
+                .Replace("15 minutes", "10 minutes"));
             await workspace.PendingComparison;
             await LayoutAsync(window);
             Assert.Equal(Visibility.Collapsed, window.EmptyStateMascot.Visibility);
             Assert.Same(logo, window.BrandMark.Source);
             Assert.True(window.HandleShortcut(Key.F7, ModifierKeys.None));
             await workspace.PendingDetails;
-            await LayoutAsync(window);
-            SavePreviewIfRequested(Render(window), "KEELCOMPARE_BRAND_PREVIEW_PATH");
+            await LayoutAsync(window, 1040, 630);
+            SavePreviewIfRequested(Render(window, 1040, 630), "KEELCOMPARE_BRAND_PREVIEW_PATH");
 
             if (window.DarkModeMenu.IsEnabled)
             {
                 Toggle(window.DarkModeMenu);
-                await LayoutAsync(window);
+                await LayoutAsync(window, 1040, 630);
                 Assert.Same(logo, window.BrandMark.Source);
-                SavePreviewIfRequested(Render(window), "KEELCOMPARE_BRAND_DARK_PATH");
+                SavePreviewIfRequested(Render(window, 1040, 630), "KEELCOMPARE_BRAND_DARK_PATH");
             }
 
             var about = new AboutWindow(PreviewPalette.Dark);
@@ -269,8 +275,16 @@ public class PreviewTests
             workspace.ClearRight();
             await LayoutAsync(window, 864, 480);
             Assert.Equal(Visibility.Visible, window.EmptyStateMascot.Visibility);
+            var prompt = window.LeftPrompt.TransformToAncestor(window.EditorSurface)
+                .TransformBounds(new Rect(window.LeftPrompt.RenderSize));
+            var mascot = window.EmptyStateMascot.TransformToAncestor(window.EditorSurface)
+                .TransformBounds(new Rect(window.EmptyStateMascot.RenderSize));
+            Assert.True(mascot.Height > 0 && mascot.Top >= prompt.Bottom);
             AssertFits(window, window.BrandMark);
             AssertFits(window, window.TopMenu);
+            AssertFits(window, window.CompareButton);
+            AssertFits(window, window.LiveComparisonCheck);
+            AssertFits(window, window.NormalizeUnicodeCheck);
         }
         finally
         {
@@ -607,6 +621,31 @@ public class PreviewTests
     });
 
     [Fact]
+    public Task MergePreviewNamesDifferentUnicodeEndingsInBothModes() => RunStaAsync(async () =>
+    {
+        var result = new TextComparer().Compare("line\u0085", "line\u2028", new());
+        var dialog = new MergePartsWindow(LineAlignment.Create(result), 0, PreviewPalette.Light, null);
+        try
+        {
+            foreach (var mode in new[] { MergeGranularity.Lines, MergeGranularity.Words })
+            {
+                dialog.GranularityCombo.SelectedItem = mode;
+                await dialog.PendingParts;
+                var content = (FrameworkElement)dialog.Content;
+                content.Measure(new Size(760, 480));
+                content.Arrange(new Rect(0, 0, 760, 480));
+                content.UpdateLayout();
+                var row = Assert.IsType<ListBoxItem>(dialog.PartsList.ItemContainerGenerator.ContainerFromIndex(0));
+                string description = AutomationProperties.GetName(row);
+                Assert.Contains("[NEL]", description);
+                Assert.Contains("[LS]", description);
+                Assert.StartsWith("1 changed part.", dialog.StatusText.Text);
+            }
+        }
+        finally { dialog.Close(); }
+    });
+
+    [Fact]
     public Task GranularMergeDialogAndApplyWorkInReviewAndPreserveUndo() => RunStaAsync(async () =>
     {
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
@@ -903,6 +942,12 @@ public class PreviewTests
             Assert.False(window.ClearRightButton.IsEnabled);
             Assert.False(window.SwapButton.IsEnabled);
             Assert.False(window.CopyToLeftButton.IsEnabled);
+            Assert.Contains("two files", window.ComparisonStatusText.Text);
+            Assert.Equal(Visibility.Collapsed, window.CancelComparisonButton.Visibility);
+            window.WorkspaceRoot.IsEnabled = false;
+            Assert.False(window.CompareButton.IsEnabled);
+            window.WorkspaceRoot.IsEnabled = true;
+            Assert.True(window.CompareButton.IsEnabled);
             window.SetAlignedView(true);
             Assert.Equal(Visibility.Visible, window.EditorSurface.Visibility);
             Assert.Equal(Visibility.Collapsed, window.ReviewSurface.Visibility);
