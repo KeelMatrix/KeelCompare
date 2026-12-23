@@ -69,13 +69,13 @@ public sealed class TextComparer : ITextComparer
         var b = new LineSequence(right, options, cancellationToken, edges, firstLine);
         var edits = SequenceDiff.Compare(a, b, cancellationToken);
         var changes = ImmutableArray.CreateBuilder<LineChange>(edits.Count);
-        foreach (var edit in edits)
+        foreach (var edit in ParagraphAlignment.Refine(a, b, edits, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             changes.Add(new LineChange(a.Map(edit.Left, edit.LeftCount), b.Map(edit.Right, edit.RightCount)));
         }
 
         var status = changes.Count == 0 ? ComparisonStatus.EqualWithFilters : ComparisonStatus.Different;
-        return new ComparisonResult(left, right, options, status, changes.MoveToImmutable());
+        return new ComparisonResult(left, right, options, status, changes.DrainToImmutable());
     }
 }

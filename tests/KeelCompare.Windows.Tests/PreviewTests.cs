@@ -1318,6 +1318,31 @@ public class PreviewTests
     });
 
     [Fact]
+    public Task MissingWrappedParagraphKeepsEditedSuccessorsAligned() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero) { IgnoreLineEndings = true };
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            await LayoutAsync(window, 1500, 1000);
+            Toggle(window.WordWrapMenu);
+            string fifth = "5. " + string.Concat(Enumerable.Repeat("A long paragraph. ", 20));
+            window.LeftEditor.Text = $"4. Intro\r\n\r\n{fifth}\r\n\r\n6. Rehearse before departure\r\n\r\n7. Open the gate\r\n\r\n8. Verify cargo";
+            window.RightEditor.Text = "4. Intro\n\n\n\n6. Rehearse before arrival\n\n7. Prepare the gate\n\n8. Verify manifest";
+            await workspace.PendingComparison;
+            await LayoutAsync(window, 1500, 1000);
+            await LayoutAsync(window, 1500, 1000);
+            foreach (string label in new[] { "6.", "7.", "8." })
+            {
+                double Top(ComparisonEditor editor) => editor.VisibleLineNumbers()
+                    .Single(line => editor.Text.AsSpan(line.Offset).StartsWith(label, StringComparison.Ordinal)).Top;
+                Assert.Equal(Top(window.LeftEditor), Top(window.RightEditor), 1);
+            }
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task LinkedBottomStaysAlignedWhenOffscreenRowsWrap() => RunStaAsync(async () =>
     {
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);

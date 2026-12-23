@@ -10,9 +10,12 @@ internal sealed class SequenceDiff(TokenSequence left, TokenSequence right, Canc
     private readonly List<Edit> _edits = [];
 
     public static List<Edit> Compare(TokenSequence left, TokenSequence right, CancellationToken cancellationToken)
+        => CompareRange(left, right, new Edit(0, left.Count, 0, right.Count), cancellationToken);
+
+    public static List<Edit> CompareRange(TokenSequence left, TokenSequence right, Edit range, CancellationToken cancellationToken)
     {
         var diff = new SequenceDiff(left, right, cancellationToken);
-        diff.Visit(0, left.Count, 0, right.Count);
+        diff.Visit(range.Left, range.Left + range.LeftCount, range.Right, range.Right + range.RightCount);
         return diff._edits;
     }
 

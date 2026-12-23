@@ -112,6 +112,12 @@ internal sealed class LineSequence : TokenSequence
 
     public override int Count => _lines.Count;
 
+    public ReadOnlySpan<char> Body(int index)
+    {
+        var line = _lines[index];
+        return Text.AsSpan(line.Start, line.ContentEnd - line.Start).Trim();
+    }
+
     protected override ReadOnlySpan<char> Key(int index, out int ending)
     {
         var line = _lines[index];

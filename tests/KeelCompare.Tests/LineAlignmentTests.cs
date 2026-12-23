@@ -10,6 +10,42 @@ public class LineAlignmentTests
         LineAlignment.Create(new TextComparer().Compare(left, right, options ?? new ComparisonOptions()));
 
     [Fact]
+    public void MissingParagraphDoesNotDisplaceRelatedReplacements()
+    {
+        const string left = "5. Removed\n\n6. Rehearse before departure\n\n7. Open gate\n\n8. Verify cargo";
+        const string right = "\n\n6. Rehearse before arrival\n\n7. Prepare gate\n\n8. Verify manifest";
+        foreach (var (a, b) in new[] { (left, right), (right, left) })
+        {
+            var alignment = Align(a, b);
+            foreach (string number in new[] { "6.", "7.", "8." })
+            {
+                int x = a.IndexOf(number, StringComparison.Ordinal);
+                int y = b.IndexOf(number, StringComparison.Ordinal);
+                Assert.Equal(y, alignment.MapOffset(ComparisonSide.Left, x));
+                var row = alignment.Rows[alignment.RowAtOffset(ComparisonSide.Left, x)];
+                Assert.Equal(AlignedRowKind.Replaced, row.Kind);
+                var change = alignment.Comparison.Changes[row.ChangeIndex];
+                Assert.Equal(x, change.Left.Text.Start);
+                Assert.Equal(y, change.Right.Text.Start);
+            }
+        }
+    }
+
+    [Fact]
+    public void DistinctiveParagraphOpeningOutweighsBlankSeparators()
+    {
+        const string shared = "The ferry crosses the northern channel at ";
+        string left = "Removed\n\n" + shared + "noon.\n\nOld ending";
+        string right = "\n\n" + shared + "sunset.\n\nNew ending";
+        var alignment = Align(left, right);
+        Assert.Equal(2, alignment.MapOffset(ComparisonSide.Left, left.IndexOf(shared, StringComparison.Ordinal)));
+        foreach (var change in alignment.Comparison.Changes.Reverse())
+            left = left.Remove(change.Left.Text.Start, change.Left.Text.Length)
+                .Insert(change.Left.Text.Start, right.Substring(change.Right.Text.Start, change.Right.Text.Length));
+        Assert.Equal(right, left);
+    }
+
+    [Fact]
     public void DifferentEndingsStillAlignInteriorInsertedLines()
     {
         var alignment = Align("one\r\ntwo\r\nthree\r\n", "one\nextra\ntwo\nthree\n");
