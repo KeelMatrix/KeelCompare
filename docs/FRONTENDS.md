@@ -4,7 +4,7 @@ KeelCompare uses a portable .NET 10 comparison engine and application layer. The
 
 ## Run the existing projects
 
-Install the .NET 10 SDK on your development platform. From the repository root:
+Install the .NET 10 SDK on your development platform. Run the portable tests and benchmarks from the repository root.
 
 ```sh
 dotnet test tests/KeelCompare.Tests -c Release
@@ -35,4 +35,4 @@ Create a separate host project targeting the selected UI toolkit and reference `
 
 Use original UTF-16 offsets and preserve Unicode separators, line endings and undoable edits. Render change symbols and text highlights with accessible labels, keyboard navigation, high contrast and the user's zoom setting. Run the portable tests and add integration tests for the new toolkit, including editor and clipboard behavior, linked scrolling and large inputs.
 
-Build, package and test each host on its target operating system. The current cross-platform deliverables are the reusable comparison and application libraries, tests and benchmarks.
+Build, package and test each host on its target operating system. See the [contributing guide](../CONTRIBUTING.md) for project boundaries and the [user guide](USER-GUIDE.md) for workflows to check.
