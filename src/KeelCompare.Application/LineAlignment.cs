@@ -52,11 +52,42 @@ public sealed class LineAlignment
             var change = comparison.Changes[index];
             AppendUntil(change.Left.Start, change.Right.Start, -1);
             changeRows[index] = rows.Count;
+            // An ending change can turn a whole document into one replacement.
+            // Find interior anchors without changing the actual comparison or its block ranges.
+            if (!comparison.Options.IgnoreLineEndings && change.Left.Count > 0 && change.Right.Count > 0 &&
+                (change.Left.Count > 1 || change.Right.Count > 1) && DifferentEndings(change))
+            {
+                var l = change.Left.Text;
+                var r = change.Right.Text;
+                var anchors = new TextComparer().Compare(left.Text.Substring(l.Start, l.Length),
+                    right.Text.Substring(r.Start, r.Length), comparison.Options with { IgnoreLineEndings = true }, cancellationToken);
+                foreach (var part in anchors.Changes)
+                {
+                    int x = change.Left.Start + part.Left.Start;
+                    int y = change.Right.Start + part.Right.Start;
+                    AppendUntil(x, y, index);
+                    AppendUntil(x + part.Left.Count, y + part.Right.Count, index);
+                }
+            }
             AppendUntil(change.Left.Start + change.Left.Count, change.Right.Start + change.Right.Count, index);
         }
         AppendUntil(left.Lines.Length, right.Lines.Length, -1);
         cancellationToken.ThrowIfCancellationRequested();
         return new LineAlignment(comparison, left, right, rows.DrainToImmutable(), leftRows, rightRows, changeRows);
+
+        bool DifferentEndings(LineChange change)
+        {
+            for (int i = 0; i < Math.Min(change.Left.Count, change.Right.Count); i++)
+            {
+                if ((i & 1023) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
+                var x = left.Lines[change.Left.Start + i].Ending;
+                var y = right.Lines[change.Right.Start + i].Ending;
+                if (!left.Text.AsSpan(x.Start, x.Length).SequenceEqual(right.Text.AsSpan(y.Start, y.Length)))
+                    return true;
+            }
+            return false;
+        }
 
         void AppendUntil(int leftEnd, int rightEnd, int changeIndex)
         {

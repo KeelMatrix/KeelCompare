@@ -1213,6 +1213,77 @@ public class PreviewTests
     });
 
     [Fact]
+    public Task LargeLeadingGapKeepsFirstLineEditableAndUnnumberedSpaceEmpty() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            await LayoutAsync(window);
+            var l = window.LeftEditor;
+            var r = window.RightEditor;
+            l.Text = "tail";
+            r.Text = string.Concat(Enumerable.Repeat("inserted\n", 9000)) + l.Text;
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            await LayoutAsync(window);
+            Assert.Empty(l.VisibleLineNumbers());
+            Assert.Equal(r.ExtentHeight, l.ExtentHeight, 1);
+            r.ScrollToEnd();
+            await LayoutAsync(window);
+            Assert.Equal(r.VisibleLineNumbers().Last().Top, Assert.Single(l.VisibleLineNumbers()).Top, 1);
+            l.CaretOffset = 0;
+            l.InsertPlainText("new ");
+            Assert.Equal("new tail", l.Text);
+            l.Undo();
+            Assert.Equal("tail", l.Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task LinkedGapsPreserveTextAndAlignWrappedRowsAndBottom() => RunStaAsync(async () =>
+    {
+        string left = "head\r\nshort\r\nanchor\r\n" + string.Join("\r\n", Enumerable.Range(1, 80));
+        string right = "head\n\n" + string.Concat(Enumerable.Repeat("long words ", 25)) + "\nanchor\n" +
+            string.Join("\n", Enumerable.Range(1, 80)) + "\nextra\nend";
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            await LayoutAsync(window);
+            Toggle(window.WordWrapMenu);
+            var l = window.LeftEditor;
+            var r = window.RightEditor;
+            l.Text = left;
+            r.Text = right;
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            await LayoutAsync(window);
+            Assert.Equal(left, l.Text);
+            Assert.Equal(right, r.Text);
+            double Anchor(ComparisonEditor editor) => editor.VisibleLineNumbers()
+                .Single(n => n.Offset == editor.Text.IndexOf("anchor", StringComparison.Ordinal)).Top;
+            Assert.Equal(Anchor(r), Anchor(l), 1);
+            Assert.Equal(r.ExtentHeight, l.ExtentHeight, 1);
+            l.ScrollToEnd();
+            await LayoutAsync(window);
+            Assert.Equal(r.ExtentHeight - r.ViewportHeight, r.VerticalOffset, 1);
+            r.ScrollToHome();
+            await LayoutAsync(window);
+            Assert.Equal(0, l.VerticalOffset);
+            window.LinkScrollingCheck.IsChecked = false;
+            await LayoutAsync(window);
+            await LayoutAsync(window);
+            Assert.True(Anchor(l) < Anchor(r));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
     public Task ScrollLinkUsesAlignedRowsAndCanBeUnlocked() => RunStaAsync(async () =>
     {
         string left = string.Concat(Enumerable.Range(0, 400).Select(i => $"row {i}\n"));

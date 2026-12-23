@@ -14,6 +14,7 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
     private static readonly Typeface MarkerTypeface = new("Segoe UI");
 
     private readonly TextView _view;
+    private readonly AlignmentSpacerGenerator _spacers;
     private ComparisonResult? _comparison;
     private ImmutableDictionary<int, ImmutableArray<TextChange>> _details =
         ImmutableDictionary<int, ImmutableArray<TextChange>>.Empty;
@@ -22,9 +23,10 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
     private PreviewAppearance _appearance = PreviewAppearance.Default;
     private Pen _selectedBorder = FrozenPen(PreviewPalette.Light.SelectedInk);
 
-    public DiffHighlighter(TextView view)
+    public DiffHighlighter(TextView view, AlignmentSpacerGenerator spacers)
     {
         _view = view;
+        _spacers = spacers;
         Margin = new MarkerMargin(this);
         view.VisualLinesChanged += (_, _) => Margin.InvalidateVisual();
         view.ScrollOffsetChanged += (_, _) => Margin.InvalidateVisual();
@@ -79,7 +81,8 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
         {
             if (range.Length == 0)
             {
-                DrawGap(drawingContext, range.Start, index == _selectedIndex ? _appearance.Palette.SelectedInk : Ink(change));
+                if (_spacers.RowsAt(range.Start) == 0)
+                    DrawGap(drawingContext, range.Start, index == _selectedIndex ? _appearance.Palette.SelectedInk : Ink(change));
             }
             else
             {
@@ -266,6 +269,14 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
             int column = VisualColumnAt(line, offset);
             double top = line.GetVisualPosition(column, VisualYPosition.LineTop).Y - _view.VerticalOffset;
             double height = line.GetTextLine(column).Height;
+            if (range.Length == 0 && _spacers.RowsAt(offset) is > 0 and var count)
+            {
+                bool tail = offset == _view.Document.TextLength && line.LastDocumentLine.Length > 0 &&
+                    !UnicodeLineBreaks.IsExtraBreak(_view.Document.GetCharAt(offset - 1));
+                double start = tail ? top + height : top - count * _view.DefaultLineHeight;
+                height = _view.DefaultLineHeight;
+                top = Math.Clamp(0, start, start + (count - 1) * height);
+            }
             if (top + height > 0 && top < _view.ActualHeight)
                 yield return (index, change, top, height);
         }

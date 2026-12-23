@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using KeelCompare.Application;
@@ -284,6 +285,8 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             _visibleDetailsQueued = false;
+            if (!_closed)
+                RefreshSpacing();
             if (_closed || _workspace.Result is not { } result)
                 return;
             var visible = _reviewMode ? ReviewList.VisibleChangeIndices()
@@ -326,6 +329,8 @@ public partial class MainWindow : Window
 
     private void OnLinkScrollingChanged(object sender, RoutedEventArgs e)
     {
+        if (_viewsInitialized)
+            QueueVisibleDetails();
         if (_viewsInitialized && LinkScrollingCheck.IsChecked == true)
             QueueScrollLink(ActiveEditor);
     }
@@ -347,18 +352,26 @@ public partial class MainWindow : Window
         var source = _scrollSource;
         _scrollSource = null;
         if (_closed || _reviewMode || _scrollSuppressed || LinkScrollingCheck.IsChecked != true ||
-            source is null || source == _linkedTarget || _workspace.Alignment is not { } alignment ||
-            !source.TryGetTopPosition(out int offset, out double withinLine))
+            source is null || source == _linkedTarget || _workspace.Alignment is not { } alignment)
             return;
 
         bool left = source == LeftEditor;
-        int targetOffset = alignment.MapOffset(left ? ComparisonSide.Left : ComparisonSide.Right, offset);
         var target = left ? RightEditor : LeftEditor;
         int version = ++_linkedTargetVersion;
         _linkedTarget = target;
         try
         {
-            target.ScrollToTopPosition(targetOffset, withinLine);
+            var from = (IScrollInfo)source.TextArea.TextView;
+            var to = (IScrollInfo)target.TextArea.TextView;
+            double limit = Math.Max(0, to.ExtentHeight - to.ViewportHeight);
+            if (from.VerticalOffset < 0.5)
+                to.SetVerticalOffset(0);
+            else if (from.VerticalOffset >= from.ExtentHeight - from.ViewportHeight - 0.5)
+                to.SetVerticalOffset(limit);
+            else if (Math.Abs(from.ExtentHeight - to.ExtentHeight) < 1)
+                to.SetVerticalOffset(Math.Min(from.VerticalOffset, limit));
+            else if (source.TryGetTopPosition(out int offset, out double withinLine))
+                target.ScrollToTopPosition(alignment.MapOffset(left ? ComparisonSide.Left : ComparisonSide.Right, offset), withinLine);
         }
         finally
         {

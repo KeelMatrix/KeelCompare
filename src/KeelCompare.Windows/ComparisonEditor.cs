@@ -30,6 +30,7 @@ public sealed class ComparisonEditor : TextEditor
     public Thickness EmptyPromptMargin => (Thickness)GetValue(EmptyPromptMarginProperty);
 
     private readonly DiffHighlighter _highlighter;
+    internal AlignmentSpacerGenerator Spacers { get; } = new();
     private readonly UnicodeLineBreaks _unicodeBreaks = new();
     private readonly UnicodeLineNumberMargin _lineNumbers;
     private TextDocument? _numberedDocument;
@@ -55,12 +56,13 @@ public sealed class ComparisonEditor : TextEditor
         Options.EnableTextDragDrop = false;
         TextArea.IndentationStrategy = null;
 
-        _highlighter = new DiffHighlighter(TextArea.TextView);
+        _highlighter = new DiffHighlighter(TextArea.TextView, Spacers);
         TextArea.TextView.BackgroundRenderers.Add(_highlighter);
         TextArea.LeftMargins.Insert(0, _highlighter.Margin);
         _lineNumbers = new UnicodeLineNumberMargin(this, _unicodeBreaks);
         TextArea.LeftMargins.Insert(0, _lineNumbers);
         TextArea.TextView.ElementGenerators.Insert(0, new UnicodeBreakGenerator());
+        TextArea.TextView.ElementGenerators.Insert(0, Spacers);
         DocumentChanged += (_, _) => AttachNumberedDocument();
         TextArea.Caret.PositionChanged += (_, _) => UpdateCaretLineNumber();
         AttachNumberedDocument();

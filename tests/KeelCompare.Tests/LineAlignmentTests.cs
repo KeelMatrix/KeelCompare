@@ -10,6 +10,17 @@ public class LineAlignmentTests
         LineAlignment.Create(new TextComparer().Compare(left, right, options ?? new ComparisonOptions()));
 
     [Fact]
+    public void DifferentEndingsStillAlignInteriorInsertedLines()
+    {
+        var alignment = Align("one\r\ntwo\r\nthree\r\n", "one\nextra\ntwo\nthree\n");
+        Assert.Single(alignment.Comparison.Changes);
+        Assert.Equal(new AlignedRow(-1, 1, 0, AlignedRowKind.Added), alignment.Rows[1]);
+        Assert.Equal(new AlignedRow(1, 2, 0, AlignedRowKind.Replaced), alignment.Rows[2]);
+        var plan = MergeParts.Create(alignment, 0, MergeGranularity.Lines);
+        Assert.Equal("one\r\nextra\ntwo\r\nthree\r\n", plan.CreateEdit(1, ComparisonSide.Left).Apply(alignment.Left.Text));
+    }
+
+    [Fact]
     public void InsertionsAndDeletionsCreateGapRowsAndAlignMatchingLines()
     {
         var alignment = Align("start\nremove\nsame\nend", "start\nsame\nadded\nmore\nend");

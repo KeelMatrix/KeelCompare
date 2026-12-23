@@ -63,7 +63,7 @@ internal sealed class UnicodeLineNumberMargin : FrameworkElement
                 yield break;
 
             var initial = Position(visual, line.Offset, line.LineNumber + _breaks.CountBefore(line.Offset));
-            if (initial.Top + initial.Height > 0)
+            if (initial.Top < view.ActualHeight && initial.Top + initial.Height > 0)
                 yield return initial;
 
             // Skip Unicode breaks above the first displayed wrapped row.
