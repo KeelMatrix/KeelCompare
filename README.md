@@ -51,13 +51,14 @@ Run the Windows setup EXE for a per-user installation, or extract the **win-x64 
 | Share a comparison | Copy a summary or export a text report or a standalone side-by-side HTML report. |
 | Adjust the view | Use dark mode, Windows high contrast, zoom, word wrap and visible whitespace. |
 
-Comparisons run locally. Recent file pairs are **off by default**. Enabling history remembers up to ten pairs of paths on this device. The [privacy guide](PRIVACY.md) explains what gets saved and what reports include.
+Comparisons run locally. **File → Keep drafts on close** lets you quit without a prompt and resume both panes next time. Draft storage and recent file history are **off by default**. The [privacy guide](PRIVACY.md) explains what gets saved and what reports include.
 
 ## Development
 
 The Windows app uses WPF and AvalonEdit. The comparison engine and application layer target portable .NET 10. You can [run their tests](CONTRIBUTING.md#run-tests) on Windows, macOS or Linux. The desktop interface currently runs on Windows.
 
 - [Contribute or report a bug](CONTRIBUTING.md)
+- [Report a security issue privately](SECURITY.md)
 - [How the comparison engine handles Unicode and filters](docs/ENGINE.md)
 - [Build a frontend for another platform](docs/FRONTENDS.md)
 - [Roadmap](docs/ROADMAP.md) and [change history](CHANGELOG.md)

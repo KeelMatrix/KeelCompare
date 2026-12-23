@@ -2,6 +2,13 @@
 
 These entries describe development previews. Published downloads appear on [GitHub Releases](https://github.com/KeelMatrix/KeelCompare/releases).
 
+## Unreleased
+
+- Made unchanged words easier to read against neutral replacement backgrounds in both themes.
+- Added display-only gaps for linked editors, including wrapped rows and mixed line endings.
+- Combined close prompts and added optional encrypted drafts that reopen on the next launch.
+- Added [private security reporting instructions](SECURITY.md).
+
 ## 0.1.0-preview.4
 
 - Moved comparison controls into the toolbar and grouped navigation with the change counts. Compact windows have more room for text.

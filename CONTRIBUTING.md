@@ -4,6 +4,8 @@ Bug reports, documentation fixes, accessibility feedback and focused pull reques
 
 ## Report a bug
 
+For suspected vulnerabilities, use the [private security reporting instructions](SECURITY.md).
+
 Search [existing issues](https://github.com/KeelMatrix/KeelCompare/issues) first. Include the app version from **Help → About KeelCompare**, your Windows version, the steps you followed and the expected and actual results.
 
 For comparison bugs, include two small invented inputs in separate code blocks. Mention active filters, line endings and whether either input ends in a newline. For layout issues, include the display scale, window size and theme. Check screenshots and reports for [private text or file paths](PRIVACY.md).
