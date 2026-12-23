@@ -84,11 +84,12 @@ internal sealed class DiffHighlighter : IBackgroundRenderer
             else
             {
                 var palette = _appearance.Palette;
-                DrawRange(drawingContext, range, _isLeft ? palette.RemovedFill : palette.AddedFill,
+                bool replacement = change.Left.Count > 0 && change.Right.Count > 0;
+                DrawRange(drawingContext, range, replacement ? palette.Header : _isLeft ? palette.RemovedFill : palette.AddedFill,
                     index == _selectedIndex ? _selectedBorder : null, true);
             }
 
-            if (_details.TryGetValue(index, out var details))
+            if (change.Left.Count > 0 && change.Right.Count > 0 && _details.TryGetValue(index, out var details))
                 DrawDetails(drawingContext, details, first, last);
         }
     }

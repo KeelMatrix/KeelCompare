@@ -454,7 +454,10 @@ public class PreviewTests
                 Assert.Same(PreviewPalette.Dark.Surface, editor.Background);
             }
             Assert.Equal("110%", window.ZoomLevelButton.Content);
-            Assert.True(ContainsColor(Render(window), 70, 43, 51));
+            await workspace.PendingDetails;
+            await LayoutAsync(window);
+            Assert.True(ContainsColor(Render(window), 135, 45, 64));
+            Assert.True(ContainsColor(Render(window), 23, 99, 67));
             SavePreviewIfRequested(Render(window), "KEELCOMPARE_QA_DARK_PATH");
             Assert.True(window.HandleShortcut(Key.F, ModifierKeys.Control));
             window.FindTextBox.Text = "word";
@@ -467,7 +470,8 @@ public class PreviewTests
             Assert.Equal(110, window.ReviewList.Appearance.ZoomPercent);
             Assert.True(window.ReviewList.Appearance.ShowWhitespace);
             Assert.Same(PreviewPalette.Dark, window.ReviewList.Appearance.Palette);
-            Assert.True(ContainsColor(Render(window), 70, 43, 51));
+            Assert.True(ContainsColor(Render(window), 135, 45, 64));
+            Assert.True(ContainsColor(Render(window), 23, 99, 67));
             SavePreviewIfRequested(Render(window), "KEELCOMPARE_QA_DARK_REVIEW_PATH");
 
             Assert.True(window.HandleShortcut(Key.D0, ModifierKeys.Control));
@@ -1130,7 +1134,7 @@ public class PreviewTests
             Assert.Equal(new[] { 0, 1 }, workspace.InlineDetails.Keys.Order());
 
             var bitmap = Render(window);
-            Assert.True(ContainsColor(bitmap, 255, 235, 237));
+            Assert.False(ContainsColor(bitmap, 255, 235, 237));
             Assert.True(ContainsColor(bitmap, 229, 246, 234));
             Assert.True(ContainsColor(bitmap, 249, 180, 185));
             SavePreviewIfRequested(bitmap, "KEELCOMPARE_ALIGNED_PREVIEW_PATH");
@@ -1402,7 +1406,8 @@ public class PreviewTests
             await LayoutAsync(window);
             Assert.Single(window.ReviewList.Items);
             var review = Render(window);
-            Assert.True(ContainsColor(review, 229, 246, 234));
+            Assert.False(ContainsColor(review, 229, 246, 234));
+            Assert.True(ContainsColor(review, 166, 227, 184));
             Assert.True(ContainsColor(review, 249, 180, 185));
             var scroll = FindVisualChild<ScrollViewer>(window.ReviewList);
             Assert.NotNull(scroll);

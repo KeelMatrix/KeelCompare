@@ -21,7 +21,7 @@ public sealed record PreviewPalette(Brush Page, Brush Surface, Brush Header, Bru
         Page: Hex("#111720"), Surface: Hex("#171F2B"), Header: Hex("#202A38"), Border: Hex("#3B4859"),
         ControlBorder: Hex("#536579"), Ink: Hex("#E7EDF5"), Muted: Hex("#A9B8CA"), Accent: Hex("#86B5FF"),
         ActionFill: Hex("#2D63B7"), ActionInk: Hex("#FFFFFF"), Splitter: Hex("#526579"), Neutral: Hex("#97AABD"),
-        RemovedFill: Hex("#462B33"), AddedFill: Hex("#203F32"), RemovedDetail: Hex("#793E49"), AddedDetail: Hex("#30684B"),
+        RemovedFill: Hex("#872D40"), AddedFill: Hex("#176343"), RemovedDetail: Hex("#872D40"), AddedDetail: Hex("#176343"),
         RemovedInk: Hex("#FFAAAD"), AddedInk: Hex("#9DE0B2"), ReplacedInk: Hex("#FFD18A"), GapFill: Hex("#232E3D"),
         SelectedInk: Hex("#86B5FF"), SelectionFill: Hex("#375C92"), SelectionInk: Hex("#FFFFFF"));
 

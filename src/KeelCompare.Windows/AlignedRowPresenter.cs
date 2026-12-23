@@ -154,8 +154,13 @@ public sealed class AlignedRowPresenter : Grid
         var palette = appearance.Palette;
         cell.ApplyAppearance(appearance);
         cell.Number.Text = lineNumber < 0 ? "—" : (lineNumber + 1).ToString(CultureInfo.InvariantCulture);
-        bool changed = kind is AlignedRowKind.Added or AlignedRowKind.Removed or AlignedRowKind.Replaced;
-        cell.Root.Background = lineNumber < 0 ? palette.GapFill : changed ? left ? palette.RemovedFill : palette.AddedFill : palette.Surface;
+        cell.Root.Background = lineNumber < 0 ? palette.GapFill : kind switch
+        {
+            AlignedRowKind.Added => palette.AddedFill,
+            AlignedRowKind.Removed => palette.RemovedFill,
+            AlignedRowKind.Replaced => palette.Header,
+            _ => palette.Surface
+        };
         cell.Marker.Foreground = kind switch
         {
             AlignedRowKind.Added => palette.AddedInk,
@@ -180,7 +185,7 @@ public sealed class AlignedRowPresenter : Grid
         var line = index.Lines[lineNumber];
         var highlights = new List<TextRange>();
         int position = line.Start;
-        int first = FirstDetail(changes, left, position);
+        int first = kind == AlignedRowKind.Replaced ? FirstDetail(changes, left, position) : changes.Length;
         for (int i = first; i < changes.Length; i++)
         {
             var range = left ? changes[i].Left : changes[i].Right;
