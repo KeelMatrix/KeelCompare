@@ -267,6 +267,23 @@ public sealed class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
         SetInputs(inputs, left is not null, right is not null);
     }
 
+    public WorkspaceDraft CaptureDraft()
+    {
+        static LoadedTextFile? Baseline(FileOrigin origin) => origin.Path is { } path && origin.Version is { } version
+            ? new LoadedTextFile(path, origin.SavedText, origin.Encoding, version) : null;
+        return new WorkspaceDraft(Inputs, Baseline(_leftOrigin), Baseline(_rightOrigin));
+    }
+
+    public void RestoreDraft(WorkspaceDraft draft)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        static FileOrigin Restore(LoadedTextFile? file, long generation) => file is null
+            ? FileOrigin.Untitled with { LoadGeneration = generation } : FileOrigin.Opened(file, generation);
+        _leftOrigin = Restore(draft.LeftBaseline, _leftOrigin.LoadGeneration + 1);
+        _rightOrigin = Restore(draft.RightBaseline, _rightOrigin.LoadGeneration + 1);
+        SetInputs(draft.Inputs, true, true);
+    }
+
     /// <summary>Updates the saved baseline to the exact snapshot written to disk.</summary>
     public void MarkSaved(ComparisonSide side, string path, TextFileEncoding encoding, FileVersion version, string savedText)
     {

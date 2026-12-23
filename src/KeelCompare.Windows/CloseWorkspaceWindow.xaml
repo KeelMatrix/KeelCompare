@@ -1,0 +1,20 @@
+<Window x:Class="KeelCompare.Windows.CloseWorkspaceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Close KeelCompare" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        SizeToContent="WidthAndHeight" ResizeMode="NoResize" FontFamily="Segoe UI" FontSize="14"
+        Background="{DynamicResource PageBackground}" Foreground="{DynamicResource MainInk}">
+    <StackPanel Margin="24" Width="468">
+        <TextBlock x:Name="Heading" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock TextWrapping="Wrap" Margin="0,10,0,16" Foreground="{DynamicResource MutedInk}"
+                   Text="Keep drafts to reopen both panes next time. KeelCompare encrypts a local copy for your Windows account. Only Save all writes to your original files." />
+        <CheckBox x:Name="Remember" Content="Always keep drafts and close without _asking"
+                  ToolTip="You can change this later in File → Keep drafts on close." />
+        <StackPanel Margin="0,24,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
+            <Button Content="_Keep drafts" Padding="12,6" IsDefault="True" Click="OnKeep" />
+            <Button Content="_Save all" Padding="12,6" Margin="8,0,0,0" Click="OnSave" />
+            <Button Content="_Discard all" Padding="12,6" Margin="8,0,0,0" Click="OnDiscard" />
+            <Button Content="Cancel" Padding="12,6" Margin="8,0,0,0" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

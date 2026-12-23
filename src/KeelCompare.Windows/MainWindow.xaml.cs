@@ -51,15 +51,17 @@ public partial class MainWindow : Window
     public MainWindow() : this(new WorkspaceViewModel(new TextComparer()),
         preferencesStore: new ViewPreferencesStore(PreferencesPath),
         presets: new ComparisonPresets(SettingsPath("comparison-presets.json")),
-        recentPairs: new RecentPairs(SettingsPath("recent-pairs.json")))
+        recentPairs: new RecentPairs(SettingsPath("recent-pairs.json")),
+        drafts: SettingsPath("Drafts") is { } path ? new DraftStore(path) : null)
     {
     }
 
     internal MainWindow(WorkspaceViewModel workspace, IFileInteraction? fileInteraction = null, ViewPreferencesStore? preferencesStore = null,
-        ComparisonPresets? presets = null, RecentPairs? recentPairs = null)
+        ComparisonPresets? presets = null, RecentPairs? recentPairs = null, DraftStore? drafts = null)
     {
         _workspace = workspace;
         _preferencesStore = preferencesStore;
+        _drafts = drafts;
         _presets = presets ?? new ComparisonPresets();
         _recentPairs = recentPairs ?? new RecentPairs();
         InitializeComponent();
@@ -92,6 +94,7 @@ public partial class MainWindow : Window
         Loaded += (_, _) => LeftEditor.TextArea.Focus();
         Closed += OnClosed;
         SynchronizeView();
+        RestoreDrafts();
     }
 
     private void OnTextChanged(object? sender, EventArgs e)

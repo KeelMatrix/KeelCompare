@@ -96,6 +96,28 @@ public sealed class WorkspaceFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task RestoredDraftChecksExternalChangesAndRetainsTheSavedBaseline()
+    {
+        using var original = Workspace();
+        string path = await Create("left.txt", "saved text");
+        original.LoadFiles(await TextFileStore.OpenAsync(path), null);
+        original.SetTexts("draft", "second");
+        var snapshot = original.CaptureDraft();
+        await File.WriteAllTextAsync(path, "another edit");
+        using var restored = Workspace();
+        restored.RestoreDraft(snapshot);
+        var interaction = new Interaction { Overwrite = false };
+        var files = new WorkspaceFiles(restored, interaction);
+        Assert.False(await files.SaveAllAsync());
+        Assert.True(interaction.ExternalPrompt);
+        Assert.Equal("another edit", await File.ReadAllTextAsync(path));
+        Assert.Equal(snapshot, restored.CaptureDraft());
+        restored.SetTexts("saved text", "second");
+        Assert.False(restored.LeftDocument.IsDirty);
+        Assert.True(restored.RightDocument.IsDirty);
+    }
+
+    [Fact]
     public async Task CancelledSaveDuringReplacementDoesNotDiscardTheDraft()
     {
         using var workspace = Workspace();
@@ -106,9 +128,11 @@ public sealed class WorkspaceFilesTests : IDisposable
         Assert.False(await files.OpenAsync(ComparisonSide.Left));
         Assert.Equal("draft", workspace.Inputs.LeftText);
         Assert.True(workspace.LeftDocument.IsDirty);
-        Assert.False(await files.ConfirmCloseAsync());
-        interaction.Unsaved = UnsavedDecision.Discard;
-        Assert.True(await files.ConfirmCloseAsync());
+        Assert.False(await files.SaveAllAsync());
+        interaction.SavePath = Path.Combine(Path.GetDirectoryName(path)!, "saved.txt");
+        Assert.True(await files.SaveAllAsync());
+        Assert.Equal("draft", await File.ReadAllTextAsync(interaction.SavePath));
+        Assert.False(workspace.HasUnsavedChanges);
     }
 
     [Fact]
@@ -213,6 +237,7 @@ public sealed class WorkspaceFilesTests : IDisposable
         public string Clipboard { get; private set; } = string.Empty;
         public string[]? ChooseOpenFiles(bool pair) => OpenPaths;
         public string? ChooseSavePath(string suggestedPath, FileSaveKind kind) => SavePath;
+        public CloseDecision ConfirmClose(PaneDocumentInfo left, PaneDocumentInfo right) => throw new NotSupportedException();
         public UnsavedDecision ConfirmUnsaved(PaneDocumentInfo document, ComparisonSide side)
         {
             UnsavedPrompts++;

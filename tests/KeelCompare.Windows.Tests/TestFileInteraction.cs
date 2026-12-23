@@ -9,6 +9,13 @@ internal sealed class TestFileInteraction : IFileInteraction
     public string? Error { get; private set; }
     public string? Clipboard { get; private set; }
     public UnsavedDecision Decision { get; set; } = UnsavedDecision.Discard;
+    public CloseDecision CloseChoice { get; set; } = CloseDecision.DiscardAll;
+    public int ClosePrompts { get; private set; }
+    public CloseDecision ConfirmClose(PaneDocumentInfo left, PaneDocumentInfo right)
+    {
+        ClosePrompts++;
+        return CloseChoice;
+    }
     public string[]? ChooseOpenFiles(bool pair) => OpenPaths;
     public string? ChooseSavePath(string suggestedPath, FileSaveKind kind) => SavePath;
     public UnsavedDecision ConfirmUnsaved(PaneDocumentInfo document, ComparisonSide side) => Decision;

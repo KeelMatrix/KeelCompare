@@ -1,6 +1,7 @@
 namespace KeelCompare.Application;
 
 public enum UnsavedDecision { Save, Discard, Cancel }
+public enum CloseDecision { Cancel, SaveAll, DiscardAll, KeepDrafts, AlwaysKeepDrafts }
 public enum FileSaveKind { Text, HtmlReport, TextReport }
 
 /// <summary>Platform dialogs and clipboard access used by the portable file workflow.</summary>
@@ -9,6 +10,7 @@ public interface IFileInteraction
     string[]? ChooseOpenFiles(bool pair);
     string? ChooseSavePath(string suggestedPath, FileSaveKind kind);
     UnsavedDecision ConfirmUnsaved(PaneDocumentInfo document, ComparisonSide side);
+    CloseDecision ConfirmClose(PaneDocumentInfo left, PaneDocumentInfo right);
     bool ConfirmOverwrite(string path, bool changedExternally);
     void ShowError(string message);
     void CopyText(string text);
@@ -133,12 +135,17 @@ public sealed class WorkspaceFiles
         return true;
     }
 
-    public Task<bool> ConfirmCloseAsync() => RunAsync("Checking unsaved text…", async token =>
+    public Task<bool> SaveAllAsync() => RunAsync("Saving changes…", async token =>
     {
-        bool confirmed = await ConfirmDiscardAsync(ComparisonSide.Left, token) &&
-            await ConfirmDiscardAsync(ComparisonSide.Right, token);
+        foreach (var side in new[] { ComparisonSide.Left, ComparisonSide.Right })
+        {
+            if (_workspace.GetDocument(side).IsDirty && !await SaveCoreAsync(side, false, token))
+                return false;
+        }
         token.ThrowIfCancellationRequested();
-        return confirmed;
+        if (!_workspace.HasUnsavedChanges)
+            NotifyPairAccessed();
+        return !_workspace.HasUnsavedChanges;
     });
 
     private async Task<bool> ConfirmDiscardAsync(ComparisonSide side, CancellationToken token)

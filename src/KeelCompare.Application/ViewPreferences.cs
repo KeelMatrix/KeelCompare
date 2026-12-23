@@ -9,6 +9,7 @@ public sealed record ViewPreferences
     public bool ShowWhitespace { get; init; }
     public int ZoomPercent { get; init; } = 100;
     public bool LinkScrolling { get; init; } = true;
+    public bool KeepDraftsOnClose { get; init; }
     public bool ChangesOnly { get; init; }
     public InlineDetailLevel DetailLevel { get; init; } = InlineDetailLevel.Words;
 

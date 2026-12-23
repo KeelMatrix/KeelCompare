@@ -18,6 +18,111 @@ namespace KeelCompare.Windows.Tests;
 public class PreviewTests
 {
     [Fact]
+    public Task CloseOnceRestoresBothPanesAndRemembersOnlyTheKeepChoice() => RunStaAsync(async () =>
+    {
+        string directory = Directory.CreateTempSubdirectory("KeelDrafts-").FullName;
+        try
+        {
+            string path = Path.Combine(directory, "source.txt");
+            await File.WriteAllTextAsync(path, "original");
+            var store = new ViewPreferencesStore(Path.Combine(directory, "view.json"));
+            var drafts = new DraftStore(directory);
+            var interaction = new TestFileInteraction { CloseChoice = CloseDecision.AlwaysKeepDrafts };
+            var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+            var window = new MainWindow(workspace, interaction, store, drafts: drafts);
+            await LayoutAsync(window);
+            workspace.LoadFiles(await TextFileStore.OpenAsync(path), null);
+            workspace.SetTexts("modified\r\n\u2028⛵", "unsaved right");
+            var snapshot = workspace.CaptureDraft();
+            await CloseAndWait(window);
+            Assert.Equal(1, interaction.ClosePrompts);
+            Assert.Equal("original", await File.ReadAllTextAsync(path));
+            string encrypted = Assert.Single(Directory.GetFiles(directory, "*.draft"));
+            Assert.DoesNotContain("unsaved right", await File.ReadAllTextAsync(encrypted));
+            await File.WriteAllTextAsync(path, "changed outside");
+
+            var next = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+            var restored = new MainWindow(next, interaction, store, drafts: drafts);
+            await LayoutAsync(restored);
+            Assert.Equal(snapshot, next.CaptureDraft());
+            Assert.Equal(snapshot.Inputs.LeftText, restored.LeftEditor.Text);
+            Assert.Equal(snapshot.Inputs.RightText, restored.RightEditor.Text);
+            Assert.True(next.LeftDocument.IsDirty && next.RightDocument.IsDirty);
+            Assert.True(restored.KeepDraftsMenu.IsChecked);
+            Assert.False(File.Exists(encrypted));
+            await CloseAndWait(restored);
+            Assert.Equal(1, interaction.ClosePrompts);
+            Assert.Equal("changed outside", await File.ReadAllTextAsync(path));
+
+            var last = new MainWindow(new WorkspaceViewModel(new TextComparer()), interaction, store, drafts: drafts);
+            last.KeepDraftsMenu.IsChecked = false;
+            interaction.CloseChoice = CloseDecision.DiscardAll;
+            await CloseAndWait(last);
+            Assert.Equal(2, interaction.ClosePrompts);
+            Assert.Empty(Directory.GetFiles(directory, "*.draft"));
+            Assert.False(store.Load().KeepDraftsOnClose);
+        }
+        finally { Directory.Delete(directory, true); }
+    });
+
+    private static async Task CloseAndWait(Window window)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => completion.TrySetResult();
+        window.Close();
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public Task DamagedDraftIsKeptAndDoesNotReplaceTheWorkspace() => RunStaAsync(async () =>
+    {
+        string directory = Directory.CreateTempSubdirectory("KeelDrafts-").FullName;
+        try
+        {
+            string draft = Path.Combine(directory, "damaged.draft");
+            await File.WriteAllTextAsync(draft, "invalid data");
+            var workspace = new WorkspaceViewModel(new TextComparer());
+            var window = new MainWindow(workspace, new TestFileInteraction(), drafts: new DraftStore(directory));
+            Assert.Contains("could not", window.FileStatusText.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(string.Empty, window.LeftEditor.Text);
+            Assert.Equal("invalid data", await File.ReadAllTextAsync(draft));
+            await CloseAndWait(window);
+        }
+        finally { Directory.Delete(directory, true); }
+    });
+
+    [Fact]
+    public Task CancelledSaveAndFailedDraftLeaveBothPanesOpen() => RunStaAsync(async () =>
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            var interaction = new TestFileInteraction { CloseChoice = CloseDecision.SaveAll };
+            var workspace = new WorkspaceViewModel(new TextComparer());
+            var window = new MainWindow(workspace, interaction, drafts: new DraftStore(path));
+            await LayoutAsync(window);
+            workspace.SetTexts("left", "right");
+            window.Close();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Equal(1, interaction.ClosePrompts);
+            Assert.True(window.IsEnabled);
+            window.KeepDraftsMenu.IsChecked = true;
+            window.Close();
+            for (int i = 0; i < 100 && interaction.Error is null; i++)
+                await Task.Delay(20);
+            Assert.Contains("still open", interaction.Error);
+            Assert.False(window.KeepDraftsMenu.IsChecked);
+            Assert.True(window.IsEnabled);
+            Assert.Equal("left", window.LeftEditor.Text);
+            Assert.Equal("right", window.RightEditor.Text);
+            interaction.CloseChoice = CloseDecision.DiscardAll;
+            await CloseAndWait(window);
+            Assert.Equal(2, interaction.ClosePrompts);
+        }
+        finally { File.Delete(path); }
+    });
+
+    [Fact]
     public Task ViewPreferencesRestoreAcrossWindows() => RunStaAsync(async () =>
     {
         string directory = Path.Combine(Path.GetTempPath(), $"KeelCompareView-{Guid.NewGuid():N}");

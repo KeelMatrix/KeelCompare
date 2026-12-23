@@ -16,7 +16,7 @@ The right pane is the revision. A **+** marks text added on the right, a **−**
 
 - Click a gutter marker or press **F7** to select a block. **Shift+F7** moves back.
 - **Highlights** switches between lines, words and characters. Character highlights keep Unicode text elements such as joined emoji together.
-- **Link scrolling** keeps corresponding lines in view. Turn it off to scroll the panes independently.
+- **Link scrolling** lines up matching text in the editable panes once the comparison is current. Unnumbered space accounts for missing lines and extra wrapped rows. Copying and saving skip that space. Turn linking off to remove the gaps and scroll independently.
 - **Aligned review** inserts gaps where one side has extra lines. Select **Changes only** to retain three context rows on either side. Click a hidden section or select it and press **Enter** to expand it. **Collapse context** restores the compact view. Leave aligned review to type.
 
 **Copy to left** takes the right-hand block and updates the left. **Copy to right** does the reverse. An empty source turns the action into a removal. **Merge part** lets you preview one line, word, punctuation mark, space or line ending and choose the destination. A word may include its separating space. A line may need a line break to keep neighboring lines separate.
@@ -59,6 +59,16 @@ KeelCompare reads strict UTF-8 with or without a byte order mark (BOM) and BOM-m
 Line numbering recognizes CR, LF, CRLF, NEL, line separator (LS) and paragraph separator (PS). Editors number the empty insertion line after a final break. Wrapped continuations share one line number.
 
 Use **File → Recent comparison pairs → Remember file pairs** to reopen pairs across sessions. **File** also offers a clipboard summary, text report and standalone HTML report. Check the [privacy guide](../PRIVACY.md) before sharing a report.
+
+## Close and resume
+
+If either pane has unsaved edits, one dialog covers both panes.
+
+- **Keep drafts** reopens both panes on your next launch, including file names and unsaved changes. The original files stay untouched. Check **Always keep drafts and close without asking** before choosing **Keep drafts** to skip future prompts. You can toggle this anytime under **File → Keep drafts on close**.
+- **Save all** writes each edited pane to its file. You choose a path for each untitled pane. Canceling a save leaves the window open. Any earlier save still stands.
+- **Discard all** closes without keeping the edits. **Cancel** or **Esc** returns to editing.
+
+Drafts are [encrypted for your Windows account](../PRIVACY.md#optional-drafts) when you close the window. Save important work regularly. Drafts cannot recover edits after a crash.
 
 ## Keyboard shortcuts
 

@@ -8,7 +8,7 @@ The Windows app keeps settings in `%LOCALAPPDATA%\KeelMatrix\KeelCompare`. The p
 
 | File | Contents | When written |
 | --- | --- | --- |
-| `view-preferences.json` | Theme, zoom, wrapping, whitespace display, linked scrolling, highlight detail and changes-only mode | When the window closes |
+| `view-preferences.json` | Theme, zoom, wrapping, whitespace display, linked scrolling, highlight detail, changes-only mode and the keep-drafts preference | When the window closes |
 | `comparison-presets.json` | Custom preset names and filter settings | When you save, update or delete a preset |
 | `recent-pairs.json` | History preference and up to ten ordered pairs of absolute paths | When you change history settings or use file pairs with history enabled |
 
@@ -16,9 +16,17 @@ The Windows app keeps settings in `%LOCALAPPDATA%\KeelMatrix\KeelCompare`. The p
 
 These JSON files are plain text. Empty `.lock` files coordinate updates between open windows. To reset all local settings, close every KeelCompare window and remove the settings files above. Uninstalling the app can leave these files in place.
 
+## Optional drafts
+
+Closing a window with unsaved changes prompts once. **Keep drafts** stores both panes, including any unchanged pane, in an encrypted file under `Drafts\` in the settings folder. It also stores comparison filters, original file paths, encodings, last saved text and file versions. Windows Data Protection encrypts each draft for your Windows account. Software running as that account can also decrypt it.
+
+Choose **Discard all** to close without saving edits or keeping a draft. **File → Keep drafts on close** controls automatic retention. Turning it off restores the prompt. Recent file history is a separate preference.
+
+KeelCompare opens the newest pending draft on launch and deletes that copy after restoring it. Each additional launch can restore another closed window. To remove pending drafts without opening them, delete the `.draft` files in the folder. This discards any unsaved work they contain. Uninstalling may leave these files behind.
+
 ## Text and reports
 
-KeelCompare keeps unsaved drafts, undo history, search terms and replacement text in memory during use. It does not restore drafts after a restart. Saving and exporting use a temporary file in the destination folder before replacing the target.
+Undo history, search terms and replacement text stay in memory during use. Saving and exporting use a temporary file in the destination folder before replacing the target.
 
 - **Copy comparison summary** puts file names and changed text on the Windows clipboard.
 - **Export text report** writes file names, comparison settings and changed blocks.

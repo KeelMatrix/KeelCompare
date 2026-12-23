@@ -14,6 +14,7 @@ public partial class MainWindow
     private long _rightLoadGeneration;
     private bool _closeApproved;
     private bool _checkingClose;
+    private readonly DraftStore? _drafts;
     private bool _closeRequested;
     private string _lastFileStatus = string.Empty;
     private UIElement? _fileOperationFocus;
@@ -169,6 +170,65 @@ public partial class MainWindow
         return true;
     }
 
+    internal CloseDecision AskAboutDrafts(PaneDocumentInfo left, PaneDocumentInfo right)
+    {
+        var dialog = new CloseWorkspaceWindow(left, right, _appearance.Palette, _controlTheme) { Owner = this };
+        return dialog.ShowDialog() == true ? dialog.Choice : CloseDecision.Cancel;
+    }
+
+    private void RestoreDrafts()
+    {
+        if (_drafts is null)
+            return;
+        try
+        {
+            if (!_drafts.Restore(_workspace))
+                return;
+            FileStatusText.Text = "Drafts restored. Save to write your changes to disk.";
+        }
+        catch (Exception ex) when (DraftStore.IsStorageError(ex))
+        {
+            FileStatusText.Text = "Could not finish restoring drafts. The encrypted copy was kept.";
+        }
+        CancelFileButton.Visibility = Visibility.Collapsed;
+        FileStatusBar.Visibility = Visibility.Visible;
+    }
+
+    private async Task<bool> ConfirmCloseAsync()
+    {
+        var decision = KeepDraftsMenu.IsChecked ? CloseDecision.KeepDrafts
+            : _fileInteraction.ConfirmClose(_workspace.LeftDocument, _workspace.RightDocument);
+        switch (decision)
+        {
+            case CloseDecision.DiscardAll:
+                return true;
+            case CloseDecision.SaveAll:
+                return await _files.SaveAllAsync();
+            case CloseDecision.KeepDrafts:
+            case CloseDecision.AlwaysKeepDrafts:
+                var draft = _workspace.CaptureDraft();
+                try
+                {
+                    if (_drafts is null)
+                        throw new System.IO.IOException("No draft directory.");
+                    IsEnabled = false;
+                    try { await Task.Run(() => _drafts.Save(draft)); }
+                    finally { IsEnabled = true; }
+                    if (decision == CloseDecision.AlwaysKeepDrafts)
+                        KeepDraftsMenu.IsChecked = true;
+                    return true;
+                }
+                catch (Exception ex) when (DraftStore.IsStorageError(ex))
+                {
+                    KeepDraftsMenu.IsChecked = false;
+                    _fileInteraction.ShowError("Could not keep drafts. Your text is still open. Save it or choose another option when closing.");
+                    return false;
+                }
+            default:
+                return false;
+        }
+    }
+
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
         if (_closeApproved)
@@ -194,7 +254,7 @@ public partial class MainWindow
         {
             try
             {
-                if (await _files.ConfirmCloseAsync())
+                if (await ConfirmCloseAsync())
                 {
                     _closeApproved = true;
                     Close();

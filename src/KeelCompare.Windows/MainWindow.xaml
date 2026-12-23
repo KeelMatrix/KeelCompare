@@ -133,6 +133,9 @@
                     <MenuItem Header="Copy comparison summary" Click="OnCopySummary" />
                     <MenuItem Header="Export HTML report…" Click="OnExportHtml" />
                     <MenuItem Header="Export text report…" Click="OnExportText" />
+                    <Separator />
+                    <MenuItem x:Name="KeepDraftsMenu" Header="_Keep drafts on close" IsCheckable="True"
+                              ToolTip="Close without asking and reopen both panes next time. Drafts are encrypted for this Windows account." />
                 </MenuItem>
                 <MenuItem Header="_Edit">
                     <MenuItem Header="_Find in active pane" InputGestureText="Ctrl+F" Click="OnFind" />

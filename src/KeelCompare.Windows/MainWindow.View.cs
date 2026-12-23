@@ -28,6 +28,7 @@ public partial class MainWindow
             WordWrapMenu.IsChecked = preferences.WordWrap;
             WhitespaceMenu.IsChecked = preferences.ShowWhitespace;
             LinkScrollingCheck.IsChecked = preferences.LinkScrolling;
+            KeepDraftsMenu.IsChecked = preferences.KeepDraftsOnClose;
             ChangesOnlyCheck.IsChecked = preferences.ChangesOnly;
             ReviewList.SetChangesOnly(preferences.ChangesOnly);
             _workspace.DetailLevel = preferences.DetailLevel;
@@ -57,6 +58,7 @@ public partial class MainWindow
             ShowWhitespace = _appearance.ShowWhitespace,
             ZoomPercent = _appearance.ZoomPercent,
             LinkScrolling = LinkScrollingCheck.IsChecked == true,
+            KeepDraftsOnClose = KeepDraftsMenu.IsChecked,
             ChangesOnly = ChangesOnlyCheck.IsChecked == true,
             DetailLevel = _workspace.DetailLevel
         };

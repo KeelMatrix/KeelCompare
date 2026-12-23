@@ -5,8 +5,10 @@ using Microsoft.Win32;
 
 namespace KeelCompare.Windows;
 
-internal sealed class WindowsFileInteraction(Window owner) : IFileInteraction
+internal sealed class WindowsFileInteraction(MainWindow owner) : IFileInteraction
 {
+    public CloseDecision ConfirmClose(PaneDocumentInfo left, PaneDocumentInfo right) => owner.AskAboutDrafts(left, right);
+
     public string[]? ChooseOpenFiles(bool pair)
     {
         var dialog = new OpenFileDialog
