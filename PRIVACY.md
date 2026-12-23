@@ -18,7 +18,7 @@ These JSON files are plain text. Empty `.lock` files coordinate updates between 
 
 ## Optional drafts
 
-Closing a window with unsaved changes prompts once. **Keep drafts** stores both panes, including any unchanged pane, in an encrypted file under `Drafts\` in the settings folder. It also stores comparison filters, original file paths, encodings, last saved text and file versions. Windows Data Protection encrypts each draft for your Windows account. Software running as that account can also decrypt it.
+By default, closing a window with unsaved changes prompts once for both panes. **Keep drafts** stores both panes, including any unchanged pane, in an encrypted file under `Drafts` in the settings folder. It also stores comparison filters, original file paths, encodings, last saved text and file versions. Windows Data Protection encrypts each draft for your Windows account. Software running as that account can also decrypt it.
 
 Choose **Discard all** to close without saving edits or keeping a draft. **File → Keep drafts on close** controls automatic retention. Turning it off restores the prompt. Recent file history is a separate preference.
 
@@ -26,7 +26,7 @@ KeelCompare opens the newest pending draft on launch and deletes that copy after
 
 ## Text and reports
 
-Undo history, search terms and replacement text stay in memory during use. Saving and exporting use a temporary file in the destination folder before replacing the target.
+Undo history and the contents of the search and replacement fields stay in memory. Once you apply a replacement, the resulting text becomes part of the document and can appear in a draft, saved file or report. Saving and exporting use a temporary file in the destination folder before replacing the target.
 
 - **Copy comparison summary** puts file names and changed text on the Windows clipboard.
 - **Export text report** writes file names, comparison settings and changed blocks.

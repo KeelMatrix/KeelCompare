@@ -1,5 +1,7 @@
 # Third-party notices
 
+The [Windows packaging guide](docs/RELEASE.md) explains how to build and verify the distribution. The installer and portable ZIP include this file alongside the [KeelCompare license](LICENSE).
+
 ## AvalonEdit
 
 KeelCompare uses [AvalonEdit 6.3.1.120](https://www.nuget.org/packages/AvalonEdit/6.3.1.120) for its Windows text editors.

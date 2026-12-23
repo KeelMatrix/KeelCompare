@@ -1,6 +1,6 @@
 # Using KeelCompare
 
-[Get started](../README.md#get-started) · [Filters](#choose-what-counts-as-a-change) · [Find and replace](#find-and-replace) · [Shortcuts](#keyboard-shortcuts)
+[Get started](../README.md#get-started) · [Filters](#choose-what-counts-as-a-change) · [Find and replace](#find-and-replace) · [Close and resume](#close-and-resume) · [Shortcuts](#keyboard-shortcuts)
 
 ## Open two texts
 
@@ -15,7 +15,7 @@ The header shows the file name, encoding and line endings. An asterisk means the
 The right pane is the revision. A **+** marks text added on the right, a **−** marks text removed from it, and **~** marks a replacement. The totals count blocks, which may span several lines.
 
 - Click a gutter marker or press **F7** to select a block. **Shift+F7** moves back.
-- **Highlights** switches between lines, words and characters. Character highlights keep Unicode text elements such as joined emoji together.
+- **Highlights** switches between lines, words and characters. In a replacement, unchanged text stays on a neutral background. Red marks removals and green marks additions. Word highlights can span spaces and tabs between changed words so a phrase reads as one edit. Character highlights keep Unicode text elements such as joined emoji together.
 - **Link scrolling** lines up matching text in the editable panes once the comparison is current. Unnumbered space accounts for missing lines and extra wrapped rows. Copying and saving skip that space. Turn linking off to remove the gaps and scroll independently.
 - **Aligned review** inserts gaps where one side has extra lines. Select **Changes only** to retain three context rows on either side. Click a hidden section or select it and press **Enter** to expand it. **Collapse context** restores the compact view. Leave aligned review to type.
 
@@ -23,9 +23,15 @@ The right pane is the revision. A **+** marks text added on the right, a **−**
 
 Each transfer refreshes the comparison. Use **Undo** in the destination pane to reverse it. Changes stay in the editor until you save.
 
+### Why is there a gap?
+
+If one side omits paragraph 5 and rewrites paragraphs 6 and 7, KeelCompare uses matching list numbers or distinctive openings to line up the later paragraphs. Repeated labels and reordered passages can make the pairing ambiguous. Check the highlighted words before copying a whole block.
+
+An unnumbered gap is display space. A numbered blank line belongs to the document. Turn off **Link scrolling** to see the original spacing or turn on **View → Visible whitespace** to inspect spaces and line endings.
+
 ## Choose what counts as a change
 
-Each session starts with exact comparison. **Texts are identical** means the decoded strings match exactly. Two files with different encodings can contain identical text. **Equal with active filters** means the original strings differ.
+A fresh session starts with exact comparison. Reopening a draft restores its comparison filters. **Texts are identical** means the decoded strings match exactly. Two files with different encodings can contain identical text. **Equal with active filters** means the original strings differ.
 
 | Control | Effect |
 | --- | --- |
@@ -68,7 +74,7 @@ If either pane has unsaved edits, one dialog covers both panes.
 - **Save all** writes each edited pane to its file. You choose a path for each untitled pane. Canceling a save leaves the window open. Any earlier save still stands.
 - **Discard all** closes without keeping the edits. **Cancel** or **Esc** returns to editing.
 
-Drafts are [encrypted for your Windows account](../PRIVACY.md#optional-drafts) when you close the window. Save important work regularly. Drafts cannot recover edits after a crash.
+Drafts are [encrypted for your Windows account](../PRIVACY.md#optional-drafts) when you close the window. If KeelCompare cannot store a draft, the window stays open and automatic retention turns off. Save important work regularly. Drafts cannot recover edits after a crash.
 
 ## Keyboard shortcuts
 

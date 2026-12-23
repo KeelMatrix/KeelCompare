@@ -28,7 +28,17 @@ Use `result.Status` to distinguish `Identical`, `EqualWithFilters` and `Differen
 - `LineRange.Start` and `Count` refer to physical lines. `LineRange.Text` includes their terminators. CRLF is atomic. Lone CR, LF, NEL, line separator and paragraph separator also end lines. Empty text has zero lines. A final terminator creates no extra line.
 - Applying exact changes in reverse document order to the left input yields the right input. Filtered results describe visible differences. A physical line range can enclose ignored blank lines. Inline highlights exclude ignored gaps.
 
-The application builds a `LineAlignment` from each current result using `TextLineIndex`, which recognizes the engine's physical line separators. Alignment rows retain the original line indices and have explicit gaps where a line is missing. The review renders only realized rows and requests inline details for the visible changes and the active block.
+## Paragraph and display alignment
+
+Repeated blank lines can pair unrelated edits after a paragraph is removed. [ParagraphAlignment](../src/KeelCompare.Core/ParagraphAlignment.cs) reconsiders edits separated only by blank matches. It looks for unique numbered labels such as `6.` or `6)` followed by whitespace, or a shared 32-unit UTF-16 prefix after trimming. It compares these keys without regard to case. They guide pairing only. The comparison options still determine equality.
+
+Conflicting order or a span over 4,096 lines on either side leaves the original edits in place. When a pair has shifted, the engine compares the gaps between pairs again. Each resulting block retains its original source coordinates.
+
+The application builds a `LineAlignment` using `TextLineIndex`. If different line endings produce a multiline replacement, a second comparison ignoring ending style can locate corresponding lines within the block. This preserves the original change and its merge range.
+
+Linked editors add display space for missing lines and unequal wrap heights. These gaps consume no document characters. Aligned review renders only visible rows. In word mode, the application can join neighboring highlights across spaces and tabs. Character comparison and partial merges still use the original token ranges.
+
+## Applying edits
 
 `ChangeTransfer` creates a single destination edit using the original offsets. In exact mode it copies the source block's text verbatim. When blank lines are ignored, it copies visible source lines and retains destination blank lines. If a copied final line has no terminator, trailing ignored blanks may move before it so that it remains unterminated.
 

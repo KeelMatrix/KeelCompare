@@ -9,7 +9,7 @@ The [Windows preview](../README.md) supports local comparison, editing, selectiv
 - **Performance** — Track time and memory on large documents, long lines and repeated edits. Keep cancellation responsive during comparison and search.
 - **Distribution** — Validate install, upgrade, portable launch and uninstall on clean Windows systems. Sign release packages and verify published checksums.
 
-The [release guide](RELEASE.md) describes current automated checks and local packaging.
+The [CI workflow](../.github/workflows/ci.yml) covers portable tests on three operating systems, Windows UI tests and a self-contained Windows publish check. The [release guide](RELEASE.md) covers local packaging, installer tests and manual checks on physical displays.
 
 ## Exploring other platforms
 
