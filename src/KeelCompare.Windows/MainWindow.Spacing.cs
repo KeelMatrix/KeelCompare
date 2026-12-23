@@ -73,7 +73,7 @@ public partial class MainWindow
         Pad(a, b, leftTail ? 0 : 1, rightTail ? 0 : 1);
         LeftEditor.Spacers.Apply(left, leftPads, leftTail);
         RightEditor.Spacers.Apply(right, rightPads, rightTail);
-        QueueScrollLink(ActiveEditor);
+        QueueScrollLink(_scrollSource ?? ActiveEditor);
 
         static bool HasUnterminatedLine(TextLineIndex lines) =>
             lines.Lines.Length != 0 && lines.Lines[^1].Ending.Length == 0;

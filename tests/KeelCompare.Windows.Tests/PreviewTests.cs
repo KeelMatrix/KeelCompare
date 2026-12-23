@@ -1318,6 +1318,37 @@ public class PreviewTests
     });
 
     [Fact]
+    public Task LinkedBottomStaysAlignedWhenOffscreenRowsWrap() => RunStaAsync(async () =>
+    {
+        var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);
+        var window = new MainWindow(workspace, new TestFileInteraction());
+        try
+        {
+            await LayoutAsync(window);
+            Toggle(window.WordWrapMenu);
+            string common = string.Join("\n", Enumerable.Range(1, 1500)) + "\n";
+            var l = window.LeftEditor;
+            var r = window.RightEditor;
+            l.Text = common + "short\nlast";
+            r.Text = common + string.Concat(Enumerable.Repeat("wrap this ", 70)) + "\nlast";
+            await workspace.PendingComparison;
+            await LayoutAsync(window);
+            l.ScrollToEnd();
+            for (int i = 0; i < 4; i++)
+                await LayoutAsync(window);
+            foreach (var editor in new[] { l, r })
+            {
+                var view = (IScrollInfo)editor.TextArea.TextView;
+                Assert.Equal(view.ExtentHeight - view.ViewportHeight, view.VerticalOffset, 1);
+                Assert.Equal(editor.ExtentHeight - editor.ViewportHeight, editor.VerticalOffset, 1);
+            }
+            Assert.Equal(1502, r.VisibleLineNumbers().Last().Number);
+            Assert.Equal(l.VisibleLineNumbers().Last().Top, r.VisibleLineNumbers().Last().Top, 1);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task LargeLeadingGapKeepsFirstLineEditableAndUnnumberedSpaceEmpty() => RunStaAsync(async () =>
     {
         var workspace = new WorkspaceViewModel(new TextComparer(), TimeSpan.Zero);

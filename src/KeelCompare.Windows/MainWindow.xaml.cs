@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private bool _closed;
     private bool _reviewMode;
     private bool _visibleDetailsQueued;
+    private bool _followBottom;
     private bool _scrollLinkQueued;
     private bool _scrollSuppressed;
     private int _scrollSuppressionVersion;
@@ -99,6 +100,7 @@ public partial class MainWindow : Window
 
     private void OnTextChanged(object? sender, EventArgs e)
     {
+        _followBottom = false;
         CommandManager.InvalidateRequerySuggested();
         if (!_synchronizingEditors && !_closed)
             _workspace.SetTexts(LeftEditor.Text, RightEditor.Text);
@@ -289,7 +291,10 @@ public partial class MainWindow : Window
         {
             _visibleDetailsQueued = false;
             if (!_closed)
+            {
                 RefreshSpacing();
+                FollowLinkedBottom();
+            }
             if (_closed || _workspace.Result is not { } result)
                 return;
             var visible = _reviewMode ? ReviewList.VisibleChangeIndices()
@@ -310,11 +315,38 @@ public partial class MainWindow : Window
             _rightVerticalOffset = current;
 
         if (Math.Abs(current - previous) > 0.01 && !_scrollSuppressed && !_synchronizingEditors && editor != _linkedTarget)
+        {
+            var scroll = (IScrollInfo)editor.TextArea.TextView;
+            _followBottom = LinkScrollingCheck.IsChecked == true && current > 0 &&
+                current >= scroll.ExtentHeight - scroll.ViewportHeight - 0.5;
             QueueScrollLink(editor);
+        }
+    }
+
+    // A newly visible wrapped line can increase the extent after a scroll to end.
+    // Follow that growth until the initiating pane moves away from the bottom.
+    private void FollowLinkedBottom()
+    {
+        if (!_followBottom || _scrollSuppressed || _reviewMode || LinkScrollingCheck.IsChecked != true ||
+            _workspace.Alignment is null)
+            return;
+        Follow((IScrollInfo)LeftEditor.TextArea.TextView);
+        Follow((IScrollInfo)RightEditor.TextArea.TextView);
+
+        static void Follow(IScrollInfo view)
+        {
+            double bottom = view.ExtentHeight - view.ViewportHeight;
+            if (bottom > view.VerticalOffset + 0.5)
+            {
+                view.SetVerticalOffset(bottom);
+                view.ScrollOwner?.InvalidateScrollInfo();
+            }
+        }
     }
 
     private void OnEditorInteraction(ComparisonEditor editor)
     {
+        _followBottom = false;
         // Explicit user input takes precedence over a pending programmatic
         // reveal or a scroll update being applied to this editor.
         _pendingReveal = null;
@@ -332,6 +364,7 @@ public partial class MainWindow : Window
 
     private void OnLinkScrollingChanged(object sender, RoutedEventArgs e)
     {
+        _followBottom = false;
         if (_viewsInitialized)
             QueueVisibleDetails();
         if (_viewsInitialized && LinkScrollingCheck.IsChecked == true)
@@ -390,6 +423,7 @@ public partial class MainWindow : Window
 
     private void WithoutScrollLink(Action action)
     {
+        _followBottom = false;
         int version = ++_scrollSuppressionVersion;
         _scrollSuppressed = true;
         _scrollSource = null;
