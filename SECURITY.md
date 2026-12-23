@@ -1,6 +1,6 @@
 # Reporting a security issue
 
-Please report suspected vulnerabilities privately to [KeelMatrix](mailto:keelmatrix@gmail.com?subject=KeelCompare%20security%20report) at **keelmatrix@gmail.com**. Use the subject **KeelCompare security report**. If the repository offers **Security → Report a vulnerability**, you can use that private channel instead.
+Email [keelmatrix@gmail.com](mailto:keelmatrix@gmail.com?subject=KeelCompare%20security%20report) privately with the subject **KeelCompare security report**.
 
 Keep sensitive details out of public issues, discussions and pull requests. For ordinary comparison or layout bugs, follow the [contribution guide](CONTRIBUTING.md#report-a-bug).
 
@@ -16,4 +16,4 @@ Remove credentials, usernames and private paths. Keep real documents, reports an
 
 ## Versions and disclosure
 
-KeelCompare is in preview. Please include whether the problem occurs on the latest available preview or `main` if you can check safely. Reports about earlier builds are welcome. Please give KeelMatrix time to investigate and coordinate a fix before publishing details.
+KeelCompare is in preview. For a source build, include the commit ID from `git rev-parse HEAD`. If you can check safely, mention whether the issue also occurs on `main`. Reports about earlier builds are welcome. Please give KeelMatrix time to investigate and coordinate a fix before publishing details.

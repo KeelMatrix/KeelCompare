@@ -1,6 +1,10 @@
 # Packaging KeelCompare for Windows
 
-The Windows x64 preview ships as a self-contained ZIP and a per-user installer. Both include the .NET runtime, the [project license](../LICENSE), [AvalonEdit notice](../THIRD-PARTY-NOTICES.md), and runtime licenses and notices. The ZIP runs after extraction. The installer adds a Start menu shortcut and an uninstall entry.
+The Windows packaging script produces a self-contained x64 ZIP and a per-user installer. Both include the .NET runtime, the [project license](../LICENSE), [AvalonEdit notice](../THIRD-PARTY-NOTICES.md), and runtime licenses and notices. The ZIP runs after extraction. The installer adds a Start menu shortcut and an uninstall entry.
+
+## What CI verifies
+
+The [Windows job](../.github/workflows/ci.yml) builds the solution, runs both test suites and publishes to a temporary directory on the runner. It checks for the executable, application assembly, runtime, WPF framework and project notices. The downloadable CI artifacts contain test results and coverage. Building packages, testing installation and publishing a [GitHub release](https://github.com/KeelMatrix/KeelCompare/releases) remain separate steps.
 
 ## Build locally
 

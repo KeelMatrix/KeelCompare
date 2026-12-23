@@ -4,7 +4,7 @@
 
 ![Bosun the walrus beside the KeelCompare wordmark and the tagline “Two texts. Clear differences.”](assets/branding/readme-banner.png)
 
-**Compare two texts side by side on Windows.** Paste two drafts or drop in a pair of files, see exactly which words changed, and copy just the edits you want to keep. KeelCompare works offline, with no account or Git repository required.
+**Compare two texts side by side, spot differences, and merge changes.** Paste two drafts or drop in a pair of files. Everything runs locally on Windows, with no account or Git repository required.
 
 [Get started](#get-started) · [User guide and shortcuts](docs/USER-GUIDE.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
@@ -17,11 +17,11 @@
 
 ## Get started
 
-KeelCompare is a **Windows x64 preview** built with C# and .NET 10. You can run it from source today. When packaged builds are published, they will appear on [GitHub Releases](https://github.com/KeelMatrix/KeelCompare/releases).
+KeelCompare is a **Windows x64 preview** built with C# and .NET 10. Run it from source using the steps below or [build a standalone ZIP and installer](docs/RELEASE.md). Published builds will appear on [GitHub Releases](https://github.com/KeelMatrix/KeelCompare/releases).
 
 ### Run from source
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Windows. In PowerShell, run
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Windows. With Git installed, run these commands in PowerShell.
 
 ```powershell
 git clone https://github.com/KeelMatrix/KeelCompare.git
@@ -29,7 +29,7 @@ Set-Location KeelCompare
 dotnet run --project src/KeelCompare.Windows -c Release
 ```
 
-If you downloaded the source ZIP, extract it, open PowerShell in the folder containing `KeelCompare.slnx` and run the last command.
+You can also [download the source ZIP](https://github.com/KeelMatrix/KeelCompare/archive/refs/heads/main.zip), extract it, open PowerShell in the folder containing `KeelCompare.slnx` and run the last command.
 
 ### Use a packaged build
 
@@ -46,7 +46,7 @@ Run the Windows setup EXE for a per-user installation, or extract the **win-x64 
 
 | Task | Controls |
 | --- | --- |
-| Review long documents | Link scrolling, align matching lines, expand hidden context and switch between line, word and character highlights. |
+| Review long documents | Keep matching paragraphs side by side as you edit, switch to changes-only review and expand hidden context. |
 | Focus on meaningful edits | Ignore case, spacing, blank lines or line-ending style. Normalize Unicode and save reusable presets. |
 | Combine revisions | Copy a whole change, one line or one word in either direction. Each pane has its own undo history. |
 | Find and replace | Press **Ctrl+H** for literal or regex replacement, match counts and capture groups. |
@@ -57,7 +57,7 @@ Comparisons run locally. **File → Keep drafts on close** lets you quit without
 
 ## Development
 
-The Windows app uses WPF and AvalonEdit. The comparison engine and application layer target portable .NET 10. You can [run their tests](CONTRIBUTING.md#run-tests) on Windows, macOS or Linux. The desktop interface currently runs on Windows.
+The desktop app uses WPF and AvalonEdit on Windows. [CI](CONTRIBUTING.md#run-tests) tests the desktop app on Windows and the portable .NET 10 engine and application layer on Windows, Linux and macOS.
 
 - [Contribute or report a bug](CONTRIBUTING.md)
 - [Report a security issue privately](SECURITY.md)

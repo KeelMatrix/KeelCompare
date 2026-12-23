@@ -19,11 +19,22 @@ dotnet build KeelCompare.slnx -c Release
 dotnet run --project src/KeelCompare.Windows -c Release
 ```
 
-To isolate view preferences, presets and history during a Windows development session, set `$env:KEELCOMPARE_PREFERENCES_PATH = Join-Path $PWD 'artifacts/dev/view-preferences.json'` before launching the app.
+For a separate development profile, run the following before launching the app. This isolates view preferences, presets, recent pairs and encrypted drafts from the installed app. Remove the variable or close the shell to return to your usual profile.
+
+```powershell
+$env:KEELCOMPARE_PREFERENCES_PATH = Join-Path $PWD 'artifacts/dev/view-preferences.json'
+```
 
 ## Run tests
 
-[CI](https://github.com/KeelMatrix/KeelCompare/actions/workflows/ci.yml) runs on pull requests and pushes to `main`. Windows builds the full solution, runs both test suites and checks the self-contained x64 publish output. Linux and macOS build and test the portable projects. Download TRX results and Cobertura coverage from the run summary for 14 days.
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. Maintainers can also start it manually. A newer run for the same event and ref cancels the previous one.
+
+| Runner | What it checks |
+| --- | --- |
+| Windows | Release build of the full solution, portable and WPF tests, and required files in the self-contained x64 publish output |
+| Linux and macOS | Release build and tests for the portable engine and application layer, including file handling and Unicode behavior |
+
+Open a [workflow run](https://github.com/KeelMatrix/KeelCompare/actions/workflows/ci.yml) to download TRX test results and Cobertura coverage for each platform. Reports are retained for 14 days. See the [release guide](docs/RELEASE.md) for installer and manual checks.
 
 On Windows, macOS or Linux, run the portable tests with local coverage.
 

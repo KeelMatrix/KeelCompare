@@ -4,6 +4,8 @@ These entries describe development previews. Published downloads appear on [GitH
 
 ## Unreleased
 
+- Made the repository public and added [CI](.github/workflows/ci.yml) for Windows, Linux and macOS with test results and coverage reports.
+- Improved alignment of edited paragraphs across repeated blank lines and joined word highlights across intervening spaces.
 - Made unchanged words easier to read against neutral replacement backgrounds in both themes.
 - Added display-only gaps for linked editors, including wrapped rows and mixed line endings.
 - Combined close prompts and added optional encrypted drafts that reopen on the next launch.
