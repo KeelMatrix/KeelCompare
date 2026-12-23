@@ -397,6 +397,22 @@ public class WorkspaceViewModelTests
     [Fact]
     public async Task StaleVisibleRequestsAndTransfersAreRejectedWhenInputsChange()
     {
+        // Model the UI dispatcher: a pending detail continuation cannot run
+        // halfway through the synchronous input change that invalidates it.
+        var dispatcher = new ConcurrentExclusiveSchedulerPair();
+        try
+        {
+            await Task.Factory.StartNew(CheckStaleDetailsAsync, CancellationToken.None,
+                TaskCreationOptions.None, dispatcher.ExclusiveScheduler).Unwrap();
+        }
+        finally
+        {
+            dispatcher.Complete();
+        }
+    }
+
+    private static async Task CheckStaleDetailsAsync()
+    {
         using var workspace = CreateWorkspace();
         workspace.SetTexts("old", "new");
         await workspace.PendingComparison;
