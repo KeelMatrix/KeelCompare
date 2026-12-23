@@ -2,15 +2,36 @@
 
 Offline text comparison for Windows. C# and .NET 10, nullable enabled, warnings as errors. Run commands from the repository root.
 
-## Find the right layer
+## Repository map
 
-Follow the dependency direction under `src/`.
+Start with the affected files and nearest tests. Preserve unrelated edits. Dependencies flow Windows → Application → Core. Keep Core free of file and UI dependencies, Application portable, and platform APIs in Windows.
 
-- `KeelCompare.Core` — pure comparison, Unicode, tokenization and source ranges. Keep it independent of files and UI.
-- `KeelCompare.Application` → Core — portable workspace, alignment, search, merges, file workflows and settings.
-- `KeelCompare.Windows` → Application — WPF, AvalonEdit, dialogs, clipboard, rendering, UI Automation and Windows draft encryption. Keep platform APIs here.
+**`src/KeelCompare.Core/`**
 
-Read the affected implementation and nearest tests first. Preserve unrelated edits. On Windows, prefer RTK for noisy commands when available. Limit output to relevant results.
+- Comparison entry and algorithm — `TextComparer.cs`, `SequenceDiff.cs`, `ParagraphAlignment.cs`
+- Filters and Unicode — `ComparisonOptions.cs`, `ComparisonKey.cs`, `FilteredGraphemes.cs`
+- Line offsets and inline details — `TextLineIndex.cs`, `WordComparison.cs`, `GraphemeSequence.cs`
+
+**`src/KeelCompare.Application/`**
+
+- State, cancellation and highlights — `WorkspaceState.cs`, `WorkspaceViewModel.cs`
+- Review and merges — `LineAlignment.cs`, `ChangesOnlyProjection.cs`, `ChangeTransfer.cs`, `MergeParts.cs`
+- Search and replacement — `SearchSession.cs`, `TextSearch.cs`
+- Open, save and export — `WorkspaceFiles.cs`, `TextFileStore.cs`, `ComparisonReport.cs`
+- Settings — `ViewPreferences.cs`, `ComparisonPresets.cs`, `RecentPairs.cs`
+
+**`src/KeelCompare.Windows/`**
+
+- Layout and shortcuts — `MainWindow.xaml`, `MainWindow.xaml.cs`. Feature handlers live in `MainWindow.*.cs`.
+- Editing and linked scrolling — `ComparisonEditor.cs`, `MainWindow.Spacing.cs`, `AlignmentSpacerGenerator.cs`
+- Rendering — `DiffHighlighter.cs`, `PreviewPalette.cs`, `AlignedReview.cs`, `AlignedRowPresenter.cs`
+- Closing and recovery — `MainWindow.Files.cs`, `CloseWorkspaceWindow.xaml`, `DraftStore.cs`
+
+**Tests and distribution**
+
+- Portable — `tests/KeelCompare.Tests/`. Start with the matching `*Tests.cs` or `ComparisonInvariantTests.cs` for reconstruction.
+- WPF, UI Automation and screenshots — `tests/KeelCompare.Windows.Tests/PreviewTests.cs`
+- SDK and version — `global.json`, `Directory.Build.props`. Installer — `packaging/KeelCompare.iss`, `packaging/Build-Release.ps1`, `packaging/Test-Release.ps1`.
 
 ## Preserve behavior
 
